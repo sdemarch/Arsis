@@ -111,9 +111,10 @@ La topbar contiene le aree principali:
 1. **Home**
 2. **Soci**
 3. **Attività**
-4. **Scuola**
-5. **Archivio**
-6. **Contabilità**
+4. **Obiettivi**
+5. **Scuola**
+6. **Archivio**
+7. **Contabilità**
 
 La selezione di un’area aggiorna il contenuto della sidebar sinistra.
 
@@ -122,8 +123,9 @@ La selezione di un’area aggiorna il contenuto della sidebar sinistra.
 | Area | Voci della sidebar |
 |---|---|
 | Home | Dashboard |
-| Soci | Tutte le persone; Soci; Musicanti; Allievi; Insegnanti |
+| Soci | Tutte le persone; una voce per ogni ruolo attivo del catalogo, con il nome al plurale (predefiniti: Soci; Musicanti; Allievi; Insegnanti) |
 | Attività | Calendario; Tutte le attività; Prove; Concerti; Processioni; Presenze |
+| Obiettivi | Traguardi; Configura obiettivi |
 | Scuola | Corsi; Iscrizioni; Lezioni; Registro presenze |
 | Archivio | Apri Google Drive |
 | Contabilità | Registro contabile; Bilancio |
@@ -175,6 +177,7 @@ Contenuti iniziali suggeriti:
 - prossime lezioni registrate;
 - conteggio delle persone attive per ruolo;
 - accessi rapidi a “Nuova persona”, “Nuova attività” e “Nuova lezione”;
+- **traguardi raggiunti**: le persone con un obiettivo raggiunto e non ancora azzerato, dalla più recente, con il rimando all’area Obiettivi (§9.7);
 - pulsante per aprire l’archivio Google Drive.
 
 I widget devono privilegiare informazioni immediatamente operative ed evitare, nell’MVP, indicatori contabili.
@@ -183,12 +186,14 @@ I widget devono privilegiare informazioni immediatamente operative ed evitare, n
 
 ### 8.1 Principio dell’anagrafica unica
 
-Ogni individuo è registrato una sola volta come **Persona**. Alla persona possono essere assegnati uno o più ruoli tra:
+Ogni individuo è registrato una sola volta come **Persona**. Alla persona possono essere assegnati uno o più ruoli tra quelli del **catalogo dei ruoli** (sezione 13). Il catalogo comprende i quattro ruoli predefiniti:
 
 - Socio;
 - Musicante;
 - Allievo;
-- Insegnante.
+- Insegnante;
+
+e i ruoli personalizzati aggiunti dal responsabile (es. Volontario, Presidente). I ruoli predefiniti si possono rinominare ma non archiviare, perché corsi, iscrizioni, strumenti e dati del socio dipendono da loro; i ruoli personalizzati non hanno comportamenti specifici (RB-21).
 
 Esempio: una persona può essere contemporaneamente insegnante, socio e musicante.
 
@@ -334,8 +339,7 @@ Campi previsti:
 
 - titolo;
 - tipologia;
-- data;
-- ora di inizio e fine;
+- data (senza orario: l’attività si registra solo per giorno);
 - luogo, scelto tra quelli configurati (sezione 13), e dettaglio libero del luogo;
 - descrizione;
 - stato;
@@ -386,6 +390,14 @@ Gli importi sono **registrati sulla presenza al momento della registrazione**, i
 La scheda attività mostra il totale suddiviso tra presenze, chilometri e pedaggi, con il numero di autisti e passeggeri; il riepilogo rimborsi lo mostra per persona. I rimborsi sono informativi e non generano movimenti nella prima nota.
 
 Le spese sostenute per le attività restano escluse dall’MVP.
+
+### 9.7 Obiettivi
+
+Il responsabile configura **obiettivi** su presenze e rimborsi: presenze alle prove, ai concerti, alle processioni, presenze totali oppure rimborso totale maturato in euro, ciascuno con una **soglia** (intera per le presenze, in euro per i rimborsi). Un nuovo obiettivo conta tutto lo storico delle presenze registrate.
+
+L’area **Obiettivi** mostra per ogni obiettivo le persone che l’hanno raggiunto, evidenziate e con l’indicazione «×N» se hanno coperto la soglia più volte, e quelle in corso con quanto manca. Da qui il responsabile **azzera** l’obiettivo per una persona o per tutte quelle che l’hanno raggiunto, ad esempio dopo aver consegnato un premio. L’azzeramento sottrae una soglia e conserva l’eccedenza (RB-19); l’ultimo azzeramento può essere annullato. Gli obiettivi sono informativi e non generano movimenti nella prima nota.
+
+Ogni raggiungimento è **registrato nello storico** (Obiettivi → Storico) con data, persona, obiettivo e progresso (RB-20). Il traguardo resta *raggiunto* finché un azzeramento non lo chiude (*azzerato*); se il progresso scende sotto la soglia, per una presenza tolta, un’attività archiviata o una soglia alzata, viene *revocato*. Annullare un azzeramento riapre il traguardo con la sua data originale. Ogni registrazione compare anche nel tracciamento delle operazioni.
 
 ## 10. Area Scuola
 
@@ -572,6 +584,7 @@ Le configurazioni possono essere accessibili dal menu utente o da un’icona ded
 
 Configurazioni minime:
 
+- catalogo dei ruoli: nome, nome al plurale, descrizione e ordine; i quattro ruoli predefiniti si rinominano, quelli personalizzati si aggiungono e si archiviano quando nessuno li ricopre e nessuna categoria contabile attiva li richiede;
 - catalogo strumenti;
 - catalogo sezioni;
 - URL della cartella Google Drive;
@@ -742,7 +755,7 @@ erDiagram
 
 ### 14.1 Note sul modello
 
-- `RUOLO_PERSONA` consente ruoli multipli e conserva le date di validità.
+- `RUOLO_PERSONA` consente ruoli multipli e conserva le date di validità; il tipo di ruolo rimanda al catalogo `TIPO_RUOLO` (tabella `role_types`).
 - I dati specifici dei ruoli possono essere implementati in tabelle dedicate collegate a `RUOLO_PERSONA`; il diagramma mostra il livello concettuale.
 - Le presenze usano tre condizioni tecniche: non registrata, presente e assente. Nell’interfaccia operativa gli stati selezionabili sono solo presente e assente.
 - Una partecipazione viene creata alla prima registrazione della presenza di una persona e conserva presenza e rimborsi registrati.
@@ -772,6 +785,9 @@ erDiagram
 | RB-16 | Se la categoria richiede un ruolo, la persona collegata deve averlo attivo alla data del movimento; per le rette l’allievo deve essere iscritto al corso a quella data, per i rimborsi l’insegnante deve essere assegnato al corso. |
 | RB-17 | Il saldo finale di un conto è saldo iniziale + entrate − uscite dell’esercizio. Gli importi sono espressi in euro con due decimali. |
 | RB-18 | Rimborso dell’autista = arrotondamento al centesimo di (km A/R del luogo × € per km) × (1 + min(passeggeri, massimo conteggiato) × % per passeggero), più il pedaggio A/R del luogo; si somma all’importo fisso della presenza. I passeggeri indicati non possono superare i presenti che non guidano. Gli importi si fissano alla registrazione della presenza. |
+| RB-19 | Progresso di una persona su un obiettivo = totale della metrica sulle presenze registrate − somma delle soglie consumate dagli azzeramenti attivi; l’obiettivo è raggiunto floor(progresso / soglia) volte. L’azzeramento è ammesso solo con progresso ≥ soglia e consuma la soglia in vigore in quel momento. |
+| RB-20 | Per ogni persona e obiettivo i traguardi aperti sono sempre floor(progresso / soglia): quando il progresso copre una soglia in più si registra un traguardo con la data del momento; quando ne copre meno si revocano i più recenti. L’azzeramento chiude il traguardo aperto più vecchio. |
+| RB-21 | Il ruolo assegnato a una persona o richiesto da una categoria contabile deve esistere nel catalogo dei ruoli ed essere attivo. I ruoli predefiniti non si archiviano; un ruolo personalizzato si archivia solo se nessuno lo ricopre e nessuna categoria contabile attiva lo richiede. Il codice di un ruolo non cambia mai. |
 
 ## 16. Requisiti non funzionali
 
