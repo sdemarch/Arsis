@@ -29,10 +29,11 @@ if ([string]::IsNullOrWhiteSpace($Version)) {
     $version = $versionLine.Matches[0].Groups[1].Value
 }
 else {
-    $version = $Version.Trim()
+    $version = $Version.Trim().TrimStart("v")
 }
 Write-Host "Arsis $version" -ForegroundColor Cyan
 New-Item -ItemType Directory -Force $buildDir | Out-Null
+Set-Content -Path (Join-Path $buildDir "version.txt") -Value $version -NoNewline
 
 if (-not $SkipFrontend) {
     Write-Host "Compilazione frontend..."

@@ -10,6 +10,19 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 PROJECT_ROOT = Path(__file__).resolve().parents[4]
 
 
+def application_version() -> str:
+    """Read the packaged build version, falling back to the development manifest."""
+
+    version_file = application_root() / "version.txt"
+    if version_file.is_file() and (version := version_file.read_text(encoding="utf-8").strip()):
+        return version.removeprefix("v")
+    manifest = PROJECT_ROOT / "backend" / "pyproject.toml"
+    for line in manifest.read_text(encoding="utf-8").splitlines():
+        if line.startswith("version = "):
+            return line.removeprefix("version = ").strip().strip('"')
+    return "0.0.0"
+
+
 def default_data_dir() -> Path:
     """Return a writable data directory without coupling packaged data to the app binary."""
 
@@ -47,6 +60,8 @@ class Settings(BaseSettings):
     refresh_token_ttl: int = Field(default=2_592_000, ge=300, le=31_536_000)
     refresh_cookie_name: str = "arsis_refresh_token"
     log_level: str = "INFO"
+    app_version: str = Field(default_factory=application_version, pattern=r"^\d+\.\d+\.\d+$")
+    update_repository: str = Field(default="sdemarch/Arsis", pattern=r"^[\w.-]+/[\w.-]+$")
 
     @property
     def cors_origins(self) -> list[str]:

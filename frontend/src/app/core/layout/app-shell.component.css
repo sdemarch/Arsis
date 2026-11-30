@@ -43,8 +43,11 @@
 }
 
 .topbar-actions { align-items: center; display: flex; gap: var(--sp-3); grid-column: 3; }
-.logout-button { background: transparent; border: var(--border-thin) solid var(--sidebar-border); border-radius: var(--radius-md); color: var(--sidebar-active); cursor: pointer; font: inherit; font-size: var(--text-sm); font-weight: var(--weight-medium); min-height: 34px; padding: 0 var(--sp-3); }
+.logout-button, .update-button { background: transparent; border: var(--border-thin) solid var(--sidebar-border); border-radius: var(--radius-md); color: var(--sidebar-active); cursor: pointer; font: inherit; font-size: var(--text-sm); font-weight: var(--weight-medium); min-height: 34px; padding: 0 var(--sp-3); }
 .logout-button:hover { background: var(--sidebar-hover); border-color: var(--color-accent); }
+.update-button { border-color: var(--color-accent); color: var(--color-accent); }
+.update-button:hover:not(:disabled) { background: var(--sidebar-hover); }
+.update-button:disabled { cursor: wait; opacity: .75; }
 
 .workspace {
   display: grid;
@@ -155,6 +158,14 @@
   grid-column: 2;
   min-height: 0;
   min-width: 0;
+  overflow: hidden;
+}
+
+/* Only the page scrolls; the footer below stays in place. */
+.page-scroll {
+  display: flex;
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
 }
 
@@ -164,6 +175,7 @@
   border-top: var(--border-thin) solid var(--border-default);
   color: var(--text-tertiary);
   display: flex;
+  flex: none;
   font-size: var(--text-xs);
   justify-content: flex-end;
   min-height: var(--footer-height);

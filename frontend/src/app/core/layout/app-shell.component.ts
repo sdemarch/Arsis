@@ -1,12 +1,16 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map, startWith } from 'rxjs';
 
-import { NAVIGATION } from './navigation';
+import { NAVIGATION, PEOPLE_AREA_PATH } from './navigation';
 import { AuthService } from '../auth/auth.service';
+import { RoleTypesService } from '../roles/role-types.service';
 import { ThemeService } from '../theme/theme.service';
 import { SettingsService } from '../../features/settings/settings.service';
+import { openPickerOnClick } from '../../shared/ui/open-picker';
+import { UpdatesService } from '../updates/updates.service';
+import { apiErrorMessage } from '../api/api-error';
 
 /** `/school/lessons/3?tab=x` → `school`. */
 function firstSegment(url: string): string {
@@ -16,6 +20,8 @@ function firstSegment(url: string): string {
 @Component({
   selector: 'arsis-app-shell',
   imports: [RouterLink, RouterLinkActive, RouterOutlet],
+  // Every date and time field opens its calendar on click.
+  host: { '(click)': 'openPicker($event)' },
   template: `
     <header class="topbar">
       <nav class="topnav" aria-label="Aree principali">
@@ -24,6 +30,11 @@ function firstSegment(url: string): string {
         }
       </nav>
       <div class="topbar-actions">
+        @if (updateAvailable()) {
+          <button class="update-button" type="button" [disabled]="installingUpdate()" (click)="installUpdate()">
+            {{ installingUpdate() ? 'Preparazione aggiornamento…' : 'Aggiorna Arsis' }}
+          </button>
+        }
         <button class="logout-button" type="button" (click)="logout()">Esci</button>
       </div>
     </header>
@@ -36,7 +47,7 @@ function firstSegment(url: string): string {
         </a>
         <p class="sidebar__eyebrow">{{ activeArea().label }}</p>
         <nav aria-label="Navigazione area">
-          @for (item of activeArea().children; track item.label) {
+          @for (item of sidebarItems(); track item.label) {
             <a
               [routerLink]="item.path"
               [queryParams]="item.queryParams ?? null"
@@ -62,7 +73,7 @@ function firstSegment(url: string): string {
         </div>
       </aside>
       <div class="page-column">
-        <main class="content" id="main-content"><router-outlet /></main>
+        <div class="page-scroll"><main class="content" id="main-content"><router-outlet /></main></div>
         <footer class="app-footer">
           <span>{{ settings.general()?.organization_name ?? 'Arsis' }}</span>
         </footer>
@@ -79,6 +90,10 @@ export class AppShellComponent {
   protected readonly auth = inject(AuthService);
   protected readonly settings = inject(SettingsService);
   protected readonly theme = inject(ThemeService);
+  private readonly updates = inject(UpdatesService);
+  protected readonly openPicker = openPickerOnClick;
+  protected readonly updateAvailable = signal(false);
+  protected readonly installingUpdate = signal(false);
   private readonly currentUrl = toSignal(
     this.router.events.pipe(
       filter((event): event is NavigationEnd => event instanceof NavigationEnd),
@@ -95,10 +110,27 @@ export class AppShellComponent {
   });
   // A URL outside every area (only possible for unknown routes) falls back to Home.
   protected readonly activeArea = computed(() => this.matchedArea() ?? this.navigation[0]);
+  private readonly roleTypes = inject(RoleTypesService);
+  /** The Soci sidebar lists one filtered view per configured role (RB-21). */
+  protected readonly sidebarItems = computed(() => {
+    const area = this.activeArea();
+    if (area.path !== PEOPLE_AREA_PATH) return area.children;
+    this.roleTypes.ensureLoaded();
+    const roles = this.roleTypes.active();
+    if (!roles.length) return area.children;
+    return [
+      area.children[0],
+      ...roles.map((role) => ({ label: role.plural_name, path: PEOPLE_AREA_PATH, queryParams: { role: role.code } })),
+    ];
+  });
 
   constructor() {
     this.settings.loadGeneral().subscribe({
       next: (settings) => this.theme.applyDefault(settings.default_theme),
+      error: () => undefined,
+    });
+    this.updates.status().subscribe({
+      next: (update) => this.updateAvailable.set(update.available),
       error: () => undefined,
     });
   }
@@ -118,6 +150,19 @@ export class AppShellComponent {
       error: () => {
         this.auth.clearSession();
         void this.router.navigateByUrl('/login');
+      },
+    });
+  }
+
+  protected installUpdate(): void {
+    if (!window.confirm('Arsis verrà chiuso per installare l’aggiornamento. Continuare?')) return;
+    this.installingUpdate.set(true);
+    this.updates.install().subscribe({
+      // The local runtime terminates immediately after this response and starts the installer.
+      next: () => undefined,
+      error: (error: unknown) => {
+        this.installingUpdate.set(false);
+        window.alert(apiErrorMessage(error, 'Preparazione dell’aggiornamento non riuscita.'));
       },
     });
   }

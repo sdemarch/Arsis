@@ -8,8 +8,9 @@ import { localDateKey } from '../../core/time/local-datetime';
 import { FilterDropdownComponent, FilterOption } from '../../shared/ui/filter-dropdown.component';
 import { PageHeaderComponent } from '../../shared/ui/page-header.component';
 import { ActivitiesService, Activity } from './activities.service';
+import { ActivityRefundsPageComponent } from './activity-refunds-page.component';
 
-const TYPE_LABELS: Record<Activity['type'], string> = { rehearsal: 'Prova', concert: 'Concerto', event: 'Evento' };
+const TYPE_LABELS: Record<Activity['type'], string> = { rehearsal: 'Prova', concert: 'Concerto', event: 'Processione' };
 const STATUS_LABELS: Record<Activity['status'], string> = { planned: 'Pianificata', confirmed: 'Confermata', cancelled: 'Annullata', completed: 'Conclusa' };
 const STATUS_TONES: Record<Activity['status'], string> = { planned: 'warn', confirmed: 'success', cancelled: 'danger', completed: 'success' };
 
@@ -29,7 +30,6 @@ function decorate(activity: Activity) {
     date: new Intl.DateTimeFormat('it-IT', { day: '2-digit', month: 'short' }).format(date).toUpperCase(),
     year: date.getFullYear(),
     weekday: new Intl.DateTimeFormat('it-IT', { weekday: 'long' }).format(date),
-    time: new Intl.DateTimeFormat('it-IT', { hour: '2-digit', minute: '2-digit' }).format(date),
     tone: STATUS_TONES[activity.status],
     statusLabel: STATUS_LABELS[activity.status],
     typeLabel: TYPE_LABELS[activity.type],
@@ -59,19 +59,21 @@ function shiftMonth(month: string, delta: number): string {
 
 @Component({
   selector: 'arsis-activities-page',
-  imports: [FilterDropdownComponent, FormsModule, PageHeaderComponent, RouterLink],
+  imports: [ActivityRefundsPageComponent, FilterDropdownComponent, FormsModule, PageHeaderComponent, RouterLink],
   template: `
-    <arsis-page-header eyebrow="Attività" [title]="attendanceMode ? 'Presenze alle attività' : 'Calendario e attività'" [description]="attendanceMode ? 'Scegli un’attività per gestire convocati e presenze.' : 'Organizza prove, concerti, eventi e presenze.'">
+    <arsis-page-header eyebrow="Attività" [title]="attendanceMode ? 'Presenze alle attività' : 'Calendario e attività'" [description]="attendanceMode ? 'Scegli un’attività per registrare le presenze.' : 'Organizza prove, concerti, processioni e presenze.'">
       <a class="button button--primary" routerLink="/activities/new">＋ Nuova attività</a>
     </arsis-page-header>
 
     <nav class="view-tabs" aria-label="Vista">
-      <a routerLink="/activities" queryParamsHandling="preserve" [class.is-active]="!calendarView">Elenco</a>
+      <a routerLink="/activities" queryParamsHandling="preserve" [class.is-active]="!calendarView && !refundsView">Elenco</a>
       <a routerLink="/activities/calendar" queryParamsHandling="preserve" [class.is-active]="calendarView">Calendario</a>
-      <a routerLink="/activities/refunds">Rimborsi</a>
+      <a routerLink="/activities/refunds" [class.is-active]="refundsView">Rimborsi</a>
     </nav>
 
-    @if (calendarView) {
+    @if (refundsView) {
+      <arsis-activity-refunds-page />
+    } @else if (calendarView) {
       <section class="month card">
         <header>
           <h2>{{ monthLabel() }}</h2>
@@ -88,13 +90,13 @@ function shiftMonth(month: string, delta: number): string {
               <span class="cell-day">{{ day.day }}</span>
               @for (activity of day.activities; track activity.id) {
                 <a class="chip chip--{{ activity.type }}" [class.cancelled]="activity.status === 'cancelled'" [routerLink]="['/activities', activity.id]" [title]="activity.title">
-                  {{ time(activity.starts_at) }} {{ activity.title }}
+                  @if (activity.series_id) { <span aria-label="Ricorrente">↻</span> }{{ activity.title }}
                 </a>
               }
             </div>
           }
         </div>
-        <footer class="legend"><span><i class="dot--rehearsal"></i> Prova</span><span><i class="dot--concert"></i> Concerto</span><span><i class="dot--event"></i> Evento</span></footer>
+        <footer class="legend"><span><i class="dot--rehearsal"></i> Prova</span><span><i class="dot--concert"></i> Concerto</span><span><i class="dot--event"></i> Processione</span></footer>
       </section>
     } @else {
       <div class="toolbar">
@@ -111,7 +113,7 @@ function shiftMonth(month: string, delta: number): string {
           @for (activity of filteredActivities(); track activity.id) {
             <a class="activity-card card" [routerLink]="attendanceMode ? ['/activities', activity.id, 'attendance'] : ['/activities', activity.id]" aria-label="Apri {{ activity.title }}">
               <div class="date-block"><strong>{{ activity.date.split(' ')[0] }}</strong><span>{{ activity.date.split(' ')[1] }}</span><small>{{ activity.weekday }}</small></div>
-              <div class="activity-main"><div class="activity-title"><span>{{ activity.typeLabel }}</span><h2>{{ activity.title }}</h2></div><p>{{ activity.time }}@if (activity.location) { · {{ activity.location }} }</p><div class="participants"><span class="avatar av-green">{{ activity.participant_count }}</span><small>convocati@if (activity.present_count || activity.absent_count) { · {{ activity.present_count }} presenti · {{ activity.absent_count }} assenti } · rimborsi {{ currency(activity.reimbursement_total) }}</small></div></div>
+              <div class="activity-main"><div class="activity-title"><span>{{ activity.typeLabel }}</span><h2>{{ activity.title }}@if (activity.series) { <small class="recurring" [title]="activity.series.description">↻ {{ activity.series.position }}/{{ activity.series.occurrence_count }}</small> }</h2></div>@if (activity.location) { <p>{{ activity.location }}</p> }<div class="participants"><span class="avatar av-green">{{ activity.present_count }}</span><small>presenti@if (activity.absent_count) { · {{ activity.absent_count }} assenti } · rimborsi {{ currency(activity.reimbursement_total) }}</small></div></div>
               <div class="activity-state"><span class="status-badge status-badge--{{ activity.tone }}">{{ activity.statusLabel }}</span></div>
             </a>
           }
@@ -129,12 +131,13 @@ function shiftMonth(month: string, delta: number): string {
               </button>
             }
           </div>
-          <footer><span><i class="dot--rehearsal"></i> Prova</span><span><i class="dot--concert"></i> Concerto</span><span><i class="dot--event"></i> Evento</span></footer>
+          <footer><span><i class="dot--rehearsal"></i> Prova</span><span><i class="dot--concert"></i> Concerto</span><span><i class="dot--event"></i> Processione</span></footer>
         </aside>
       </section>
     }
   `,
   styles: `
+    .recurring { color: var(--text-secondary); font-family: var(--font-sans); font-size: var(--text-xs); font-weight: var(--weight-medium); margin-left: var(--sp-2); white-space: nowrap; }
     .view-tabs { border-bottom: var(--border-thin) solid var(--border-default); display: flex; margin-bottom: var(--sp-5); }
     .view-tabs a { border-bottom: 2px solid transparent; color: var(--text-secondary); padding: var(--sp-3) var(--sp-4); text-decoration: none; }
     .view-tabs a.is-active { border-color: var(--color-accent); color: var(--color-accent-hover); font-weight: var(--weight-semi); }
@@ -213,6 +216,7 @@ export class ActivitiesPageComponent {
   /** Opened from the "Presenze" entry: each card leads to the attendance register. */
   protected readonly attendanceMode = this.route.snapshot.routeConfig?.path === 'attendance';
   protected readonly calendarView = this.route.snapshot.routeConfig?.path === 'calendar';
+  protected readonly refundsView = this.route.snapshot.routeConfig?.path === 'refunds';
 
   private readonly response = toSignal(toObservable(computed(() => this.queryParams().get('q')?.trim() ?? '')).pipe(debounceTime(200), distinctUntilChanged(), switchMap((query) => this.activitiesService.list(query))), { initialValue: null });
   protected readonly activities = computed(() => (this.response()?.items ?? []).map(decorate));
@@ -247,7 +251,7 @@ export class ActivitiesPageComponent {
   protected readonly typeOptions: readonly FilterOption[] = [
     { label: 'Prove', value: 'rehearsal' },
     { label: 'Concerti', value: 'concert' },
-    { label: 'Eventi', value: 'event' },
+    { label: 'Processioni', value: 'event' },
   ];
   protected readonly yearOptions = computed<readonly FilterOption[]>(() => [...new Set(this.activities().map((activity) => activity.year))]
     .sort((first, second) => second - first)
@@ -270,10 +274,6 @@ export class ActivitiesPageComponent {
       return matchesQuery && matchesType && matchesYear && matchesDay;
     });
   });
-
-  protected time(value: string): string {
-    return new Intl.DateTimeFormat('it-IT', { hour: '2-digit', minute: '2-digit' }).format(new Date(value));
-  }
 
   protected dayLabel(key: string): string {
     const [year, month, day] = key.split('-').map(Number);

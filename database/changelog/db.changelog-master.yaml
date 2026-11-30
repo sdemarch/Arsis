@@ -26,3 +26,18 @@ databaseChangeLog:
   - include:
       file: changes/0009-activity-refund-rules.sql
       relativeToChangelogFile: true
+  - include:
+      file: changes/0010-places-and-mileage.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/0011-milestones.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/0012-milestone-achievements.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/0013-configurable-roles.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/0014-activity-series.sql
+      relativeToChangelogFile: true
