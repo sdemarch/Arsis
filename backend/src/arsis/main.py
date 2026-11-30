@@ -26,6 +26,7 @@ from arsis.places.router import router as places_router
 from arsis.school.router import enrollments_router, lessons_router
 from arsis.school.router import router as school_router
 from arsis.settings.router import router as settings_router
+from arsis.updates.router import router as updates_router
 
 
 @asynccontextmanager
@@ -60,7 +61,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     configure_logging(runtime_settings.log_level)
     application = FastAPI(
         title="Arsis API",
-        version="0.1.0",
+        version=runtime_settings.app_version,
         docs_url="/docs",
         lifespan=lifespan,
         generate_unique_id_function=operation_id,
@@ -90,6 +91,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(accounting_router)
     application.include_router(dashboard_router)
     application.include_router(maintenance_router)
+    application.include_router(updates_router)
     application.include_router(api_v1)
     if runtime_settings.serve_frontend:
         frontend_dir = runtime_settings.frontend_dir
