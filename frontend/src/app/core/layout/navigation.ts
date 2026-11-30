@@ -10,11 +10,15 @@ export interface NavigationArea {
   }[];
 }
 
+/** The Soci area: its sidebar is rebuilt from the configured roles (see AppShellComponent). */
+export const PEOPLE_AREA_PATH = '/people';
+
 export const NAVIGATION: readonly NavigationArea[] = [
   { label: 'Home', path: '/home', children: [{ label: 'Dashboard', path: '/home' }] },
   {
     label: 'Soci',
-    path: '/people',
+    path: PEOPLE_AREA_PATH,
+    // Fallback while the role catalogue loads.
     children: [
       { label: 'Tutte le persone', path: '/people' },
       { label: 'Soci', path: '/people', queryParams: { role: 'member' } },
@@ -33,6 +37,15 @@ export const NAVIGATION: readonly NavigationArea[] = [
       { label: 'Concerti', path: '/activities', queryParams: { type: 'concert' } },
       { label: 'Processioni', path: '/activities', queryParams: { type: 'event' } },
       { label: 'Presenze', path: '/activities/attendance' },
+    ],
+  },
+  {
+    label: 'Obiettivi',
+    path: '/goals',
+    children: [
+      { label: 'Traguardi', path: '/goals' },
+      { label: 'Storico', path: '/goals/history' },
+      { label: 'Configura obiettivi', path: '/goals/config' },
     ],
   },
   {
@@ -61,6 +74,7 @@ export const NAVIGATION: readonly NavigationArea[] = [
     inTopbar: false,
     children: [
       { label: 'Generali e responsabili', path: '/settings' },
+      { label: 'Ruoli', path: '/settings/roles' },
       { label: 'Strumenti e sezioni', path: '/settings/catalogues' },
       { label: 'Categorie contabili', path: '/settings/accounting-categories' },
       { label: 'Salvataggi', path: '/settings/saves' },

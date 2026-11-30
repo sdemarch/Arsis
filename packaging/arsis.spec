@@ -19,6 +19,7 @@ analysis = Analysis(  # noqa: F821
     datas=[
         (str(ROOT / "frontend" / "dist" / "arsis" / "browser"), "frontend"),
         (str(ROOT / "database" / "changelog"), "database/changelog"),
+        (str(ROOT / "build" / "version.txt"), "."),
     ],
     # uvicorn picks its loop, protocol and lifespan implementations at runtime.
     hiddenimports=collect_submodules("uvicorn") + collect_submodules("arsis"),

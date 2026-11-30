@@ -43,6 +43,19 @@ Prerequisiti: Python 3.14, Node.js 24, Liquibase 5 e Java 17 o superiore.
    ./run-local.sh
    ```
 
+   Su Windows, senza una distribuzione WSL, usare l'equivalente PowerShell:
+
+   ```powershell
+   .\run-local.ps1
+   ```
+
+   Se un'altra applicazione usa le porte predefinite, sceglierne di libere;
+   il proxy frontend seguirà automaticamente il backend selezionato:
+
+   ```powershell
+   .\run-local.ps1 -BackendPort 8010 -FrontendPort 4210
+   ```
+
 Endpoint di controllo: `http://localhost:8000/health/live` e `http://localhost:8000/health/ready`.
 
 Quando si aggiunge un changeset Liquibase non serve propagare manualmente colonne e

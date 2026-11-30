@@ -72,10 +72,13 @@ aggiornamento e disinstallazione non li toccano.
 primo responsabile (password di almeno 12 caratteri). Gli altri si aggiungono da
 Configurazioni.
 
-**Aggiornamento:** l'installer sostituisce i file del programma. Al primo avvio
-Arsis confronta il changelog con `DATABASECHANGELOG`, copia il database in
-`backups\` se ci sono changeset nuovi e li applica uno per transazione. Se uno
-fallisce viene annullato, Arsis mostra il motivo e non parte.
+**Aggiornamento:** quando GitHub pubblica una release stabile più recente, il
+pulsante **Aggiorna Arsis** compare nella barra superiore dell'app installata.
+Con conferma dell'utente scarica l'asset `Arsis-Setup-<versione>.exe` della
+release, chiude Arsis e avvia l'installer. Al riavvio Arsis confronta il
+changelog con `DATABASECHANGELOG`, copia il database in `backups\` se ci sono
+changeset nuovi e li applica uno per transazione. Se uno fallisce viene
+annullato, Arsis mostra il motivo e non parte.
 
 ## Problemi comuni
 

@@ -8,7 +8,7 @@ from decimal import Decimal
 from sqlalchemy import Boolean, ForeignKey, Integer, Numeric, Text, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-SCHEMA_FINGERPRINT = "162a1999cea12056"
+SCHEMA_FINGERPRINT = "2da5e92d50523ba4"
 
 
 class Base(DeclarativeBase):
@@ -21,7 +21,7 @@ class AccountingCategory(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, nullable=False)
     name: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False)
     direction: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False)
-    required_person_role: Mapped[str | None] = mapped_column(Text, primary_key=False, nullable=True)
+    required_person_role: Mapped[str | None] = mapped_column(Text, ForeignKey('role_types.code', ondelete='RESTRICT'), primary_key=False, nullable=True)
     course_required: Mapped[int] = mapped_column(Integer, primary_key=False, nullable=False, server_default=text('0'))
     color: Mapped[str | None] = mapped_column(Text, primary_key=False, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, primary_key=False, nullable=False, server_default=text('1'))
@@ -92,6 +92,7 @@ class Activity(Base):
     archived_by: Mapped[int | None] = mapped_column(Integer, ForeignKey('users.id', ondelete='RESTRICT'), primary_key=False, nullable=True)
     version: Mapped[int] = mapped_column(Integer, primary_key=False, nullable=False, server_default=text('1'))
     place_id: Mapped[int | None] = mapped_column(Integer, ForeignKey('places.id', ondelete='RESTRICT'), primary_key=False, nullable=True)
+    series_id: Mapped[int | None] = mapped_column(Integer, ForeignKey('activity_series.id', ondelete='RESTRICT'), primary_key=False, nullable=True)
 
 
 class ActivityParticipant(Base):
@@ -119,6 +120,22 @@ class ActivityParticipant(Base):
     refund_bonus_pct: Mapped[int | None] = mapped_column(Integer, primary_key=False, nullable=True)
     refund_mileage_amount: Mapped[Decimal | None] = mapped_column(Numeric(scale=2), primary_key=False, nullable=True)
     refund_highway_amount: Mapped[Decimal | None] = mapped_column(Numeric(scale=2), primary_key=False, nullable=True)
+
+
+class ActivitySeries(Base):
+    __tablename__ = "activity_series"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, nullable=False)
+    frequency: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False)
+    interval_count: Mapped[int] = mapped_column(Integer, primary_key=False, nullable=False, server_default=text('1'))
+    weekdays: Mapped[str | None] = mapped_column(Text, primary_key=False, nullable=True)
+    starts_on: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False)
+    ends_on: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False)
+    created_at: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False, server_default=text('CURRENT_TIMESTAMP'))
+    created_by: Mapped[int | None] = mapped_column(Integer, ForeignKey('users.id', ondelete='RESTRICT'), primary_key=False, nullable=True)
+    updated_at: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False, server_default=text('CURRENT_TIMESTAMP'))
+    updated_by: Mapped[int | None] = mapped_column(Integer, ForeignKey('users.id', ondelete='RESTRICT'), primary_key=False, nullable=True)
+    version: Mapped[int] = mapped_column(Integer, primary_key=False, nullable=False, server_default=text('1'))
 
 
 class AppSetting(Base):
@@ -328,6 +345,52 @@ class Member(Base):
     version: Mapped[int] = mapped_column(Integer, primary_key=False, nullable=False, server_default=text('1'))
 
 
+class MilestoneAchievement(Base):
+    __tablename__ = "milestone_achievements"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, nullable=False)
+    milestone_id: Mapped[int] = mapped_column(Integer, ForeignKey('milestones.id', ondelete='RESTRICT'), primary_key=False, nullable=False)
+    person_id: Mapped[int] = mapped_column(Integer, ForeignKey('people.id', ondelete='RESTRICT'), primary_key=False, nullable=False)
+    reached_at: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False)
+    progress: Mapped[Decimal] = mapped_column(Numeric(scale=2), primary_key=False, nullable=False)
+    status: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False, server_default=text("'open'"))
+    reset_id: Mapped[int | None] = mapped_column(Integer, ForeignKey('milestone_resets.id', ondelete='RESTRICT'), primary_key=False, nullable=True)
+    closed_at: Mapped[str | None] = mapped_column(Text, primary_key=False, nullable=True)
+    created_at: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False, server_default=text('CURRENT_TIMESTAMP'))
+    created_by: Mapped[int | None] = mapped_column(Integer, ForeignKey('users.id', ondelete='RESTRICT'), primary_key=False, nullable=True)
+
+
+class MilestoneReset(Base):
+    __tablename__ = "milestone_resets"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, nullable=False)
+    milestone_id: Mapped[int] = mapped_column(Integer, ForeignKey('milestones.id', ondelete='RESTRICT'), primary_key=False, nullable=False)
+    person_id: Mapped[int] = mapped_column(Integer, ForeignKey('people.id', ondelete='RESTRICT'), primary_key=False, nullable=False)
+    consumed: Mapped[Decimal] = mapped_column(Numeric(scale=2), primary_key=False, nullable=False)
+    progress_before: Mapped[Decimal] = mapped_column(Numeric(scale=2), primary_key=False, nullable=False)
+    created_at: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False, server_default=text('CURRENT_TIMESTAMP'))
+    created_by: Mapped[int | None] = mapped_column(Integer, ForeignKey('users.id', ondelete='RESTRICT'), primary_key=False, nullable=True)
+    archived_at: Mapped[str | None] = mapped_column(Text, primary_key=False, nullable=True)
+    archived_by: Mapped[int | None] = mapped_column(Integer, ForeignKey('users.id', ondelete='RESTRICT'), primary_key=False, nullable=True)
+
+
+class Milestone(Base):
+    __tablename__ = "milestones"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, nullable=False)
+    name: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False)
+    metric: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False)
+    threshold: Mapped[Decimal] = mapped_column(Numeric(scale=2), primary_key=False, nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text, primary_key=False, nullable=True)
+    created_at: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False, server_default=text('CURRENT_TIMESTAMP'))
+    created_by: Mapped[int | None] = mapped_column(Integer, ForeignKey('users.id', ondelete='RESTRICT'), primary_key=False, nullable=True)
+    updated_at: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False, server_default=text('CURRENT_TIMESTAMP'))
+    updated_by: Mapped[int | None] = mapped_column(Integer, ForeignKey('users.id', ondelete='RESTRICT'), primary_key=False, nullable=True)
+    archived_at: Mapped[str | None] = mapped_column(Text, primary_key=False, nullable=True)
+    archived_by: Mapped[int | None] = mapped_column(Integer, ForeignKey('users.id', ondelete='RESTRICT'), primary_key=False, nullable=True)
+    version: Mapped[int] = mapped_column(Integer, primary_key=False, nullable=False, server_default=text('1'))
+
+
 class MusicianInstrument(Base):
     __tablename__ = "musician_instruments"
 
@@ -384,7 +447,7 @@ class PersonRole(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, nullable=False)
     person_id: Mapped[int] = mapped_column(Integer, ForeignKey('people.id', ondelete='RESTRICT'), primary_key=False, nullable=False)
-    role_type: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False)
+    role_type: Mapped[str] = mapped_column(Text, ForeignKey('role_types.code', ondelete='RESTRICT'), primary_key=False, nullable=False)
     start_date: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False)
     end_date: Mapped[str | None] = mapped_column(Text, primary_key=False, nullable=True)
     status: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False, server_default=text("'active'"))
@@ -426,6 +489,25 @@ class RefreshSession(Base):
     revoked_at: Mapped[str | None] = mapped_column(Text, primary_key=False, nullable=True)
     client_info: Mapped[str | None] = mapped_column(Text, primary_key=False, nullable=True)
     created_at: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False, server_default=text('CURRENT_TIMESTAMP'))
+
+
+class RoleType(Base):
+    __tablename__ = "role_types"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, nullable=False)
+    code: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False)
+    name: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False)
+    plural_name: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, primary_key=False, nullable=True)
+    is_system: Mapped[bool] = mapped_column(Boolean, primary_key=False, nullable=False, server_default=text('0'))
+    display_order: Mapped[int] = mapped_column(Integer, primary_key=False, nullable=False, server_default=text('0'))
+    created_at: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False, server_default=text('CURRENT_TIMESTAMP'))
+    created_by: Mapped[int | None] = mapped_column(Integer, ForeignKey('users.id', ondelete='RESTRICT'), primary_key=False, nullable=True)
+    updated_at: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False, server_default=text('CURRENT_TIMESTAMP'))
+    updated_by: Mapped[int | None] = mapped_column(Integer, ForeignKey('users.id', ondelete='RESTRICT'), primary_key=False, nullable=True)
+    archived_at: Mapped[str | None] = mapped_column(Text, primary_key=False, nullable=True)
+    archived_by: Mapped[int | None] = mapped_column(Integer, ForeignKey('users.id', ondelete='RESTRICT'), primary_key=False, nullable=True)
+    version: Mapped[int] = mapped_column(Integer, primary_key=False, nullable=False, server_default=text('1'))
 
 
 class Section(Base):
@@ -492,4 +574,4 @@ class User(Base):
     version: Mapped[int] = mapped_column(Integer, primary_key=False, nullable=False, server_default=text('1'))
 
 
-__all__ = ['Base', 'SCHEMA_FINGERPRINT', 'AccountingCategory', 'AccountingMovement', 'AccountingOpeningBalance', 'Activity', 'ActivityParticipant', 'AppSetting', 'AssociatedContact', 'AuditEvent', 'CourseInstallmentTemplate', 'Course', 'EnrollmentDiscount', 'Enrollment', 'Instrument', 'LessonAttendance', 'Lesson', 'Member', 'MusicianInstrument', 'Musician', 'Person', 'PersonRole', 'Place', 'RefreshSession', 'Section', 'Student', 'Teacher', 'User']
+__all__ = ['Base', 'SCHEMA_FINGERPRINT', 'AccountingCategory', 'AccountingMovement', 'AccountingOpeningBalance', 'Activity', 'ActivityParticipant', 'ActivitySeries', 'AppSetting', 'AssociatedContact', 'AuditEvent', 'CourseInstallmentTemplate', 'Course', 'EnrollmentDiscount', 'Enrollment', 'Instrument', 'LessonAttendance', 'Lesson', 'Member', 'MilestoneAchievement', 'MilestoneReset', 'Milestone', 'MusicianInstrument', 'Musician', 'Person', 'PersonRole', 'Place', 'RefreshSession', 'RoleType', 'Section', 'Student', 'Teacher', 'User']
