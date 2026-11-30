@@ -33,7 +33,7 @@ def version_key(value: str) -> tuple[int, int, int]:
     match = _VERSION.fullmatch(value.strip())
     if match is None:
         raise ValueError(f"Versione non valida: {value}")
-    return tuple(int(part) for part in match.groups())
+    return int(match.group(1)), int(match.group(2)), int(match.group(3))
 
 
 def can_update() -> bool:
@@ -157,6 +157,10 @@ class UpdateService:
             'del "%~f0"\r\n',
             encoding="utf-8",
         )
-        creation_flags = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS
+        # These Windows-only constants are intentionally obtained dynamically so type checks on
+        # Linux (where they do not exist) still validate the portable updater module.
+        creation_flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(
+            subprocess, "DETACHED_PROCESS", 0
+        )
         subprocess.Popen(["cmd.exe", "/c", str(command_file)], creationflags=creation_flags)
         threading.Timer(1, lambda: os._exit(0)).start()
