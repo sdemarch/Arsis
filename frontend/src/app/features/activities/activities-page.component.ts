@@ -100,7 +100,7 @@ function shiftMonth(month: string, delta: number): string {
       </section>
     } @else {
       <div class="toolbar">
-        <div class="toolbar__group"><input class="search-input" type="search" placeholder="Cerca attività…" aria-label="Cerca attività" [ngModel]="search()" (ngModelChange)="setSearch($event)" /><arsis-filter-dropdown label="Tutte le tipologie" [options]="typeOptions" [selected]="selectedTypes()" [multiple]="true" (selectionChange)="setTypes($event)" /><arsis-filter-dropdown label="Tutti gli anni" [options]="yearOptions()" [selected]="selectedYears()" (selectionChange)="setYears($event)" /></div>
+        <div class="toolbar__group"><input class="search-input" type="search" placeholder="Cerca attività…" aria-label="Cerca attività" [ngModel]="search()" (ngModelChange)="setSearch($event)" /><arsis-filter-dropdown label="Tutte le tipologie" [options]="typeOptions" [selected]="selectedTypes()" [multiple]="true" (selectionChange)="setTypes($event)" /><arsis-filter-dropdown label="Tutti gli stati" [options]="statusOptions" [selected]="selectedStatuses()" [multiple]="true" (selectionChange)="setStatuses($event)" /><arsis-filter-dropdown label="Tutti gli anni" [options]="yearOptions()" [selected]="selectedYears()" (selectionChange)="setYears($event)" /></div>
         <div class="toolbar__result">
           @if (selectedDay(); as day) { <button type="button" class="day-chip" (click)="selectDay(null)">{{ dayLabel(day) }} ×</button> }
           <span class="result-count">{{ filteredActivities().length }} attività</span>
@@ -218,7 +218,7 @@ export class ActivitiesPageComponent {
   protected readonly calendarView = this.route.snapshot.routeConfig?.path === 'calendar';
   protected readonly refundsView = this.route.snapshot.routeConfig?.path === 'refunds';
 
-  private readonly response = toSignal(toObservable(computed(() => this.queryParams().get('q')?.trim() ?? '')).pipe(debounceTime(200), distinctUntilChanged(), switchMap((query) => this.activitiesService.list(query))), { initialValue: null });
+  private readonly response = toSignal(toObservable(computed(() => this.queryParams().get('q')?.trim() ?? '')).pipe(debounceTime(200), distinctUntilChanged(), switchMap((query) => this.activitiesService.list(query, 'starts_at'))), { initialValue: null });
   protected readonly activities = computed(() => (this.response()?.items ?? []).map(decorate));
 
   protected readonly weekdays = ['L', 'M', 'M', 'G', 'V', 'S', 'D'];
@@ -253,25 +253,34 @@ export class ActivitiesPageComponent {
     { label: 'Concerti', value: 'concert' },
     { label: 'Processioni', value: 'event' },
   ];
+  protected readonly statusOptions: readonly FilterOption[] = [
+    { label: 'Pianificate', value: 'planned' },
+    { label: 'Confermate', value: 'confirmed' },
+    { label: 'Concluse', value: 'completed' },
+    { label: 'Annullate', value: 'cancelled' },
+  ];
   protected readonly yearOptions = computed<readonly FilterOption[]>(() => [...new Set(this.activities().map((activity) => activity.year))]
     .sort((first, second) => second - first)
     .map((year) => ({ label: String(year), value: String(year) })));
   protected readonly search = computed(() => this.queryParams().get('q')?.trim() ?? '');
   protected readonly selectedTypes = computed(() => this.queryParams().getAll('type'));
+  protected readonly selectedStatuses = computed(() => this.queryParams().getAll('status'));
   protected readonly selectedYears = computed(() => this.queryParams().getAll('year'));
-  protected readonly hasFilters = computed(() => Boolean(this.search() || this.selectedTypes().length || this.selectedYears().length || this.selectedDay()));
+  protected readonly hasFilters = computed(() => Boolean(this.search() || this.selectedTypes().length || this.selectedStatuses().length || this.selectedYears().length || this.selectedDay()));
   protected readonly filteredActivities = computed(() => {
     const query = this.search().toLocaleLowerCase('it');
     const types = this.selectedTypes();
+    const statuses = this.selectedStatuses();
     const years = this.selectedYears();
     const day = this.selectedDay();
 
     return this.activities().filter((activity) => {
       const matchesQuery = !query || [activity.title, activity.location ?? '', activity.typeLabel].some((value) => value.toLocaleLowerCase('it').includes(query));
       const matchesType = !types.length || types.includes(activity.type);
+      const matchesStatus = !statuses.length || statuses.includes(activity.status);
       const matchesYear = !years.length || years.includes(String(activity.year));
       const matchesDay = !day || activity.dayKey === day;
-      return matchesQuery && matchesType && matchesYear && matchesDay;
+      return matchesQuery && matchesType && matchesStatus && matchesYear && matchesDay;
     });
   });
 
@@ -300,12 +309,16 @@ export class ActivitiesPageComponent {
     this.updateQuery({ type: types.length ? [...types] : null });
   }
 
+  protected setStatuses(statuses: readonly string[]): void {
+    this.updateQuery({ status: statuses.length ? [...statuses] : null });
+  }
+
   protected setYears(years: readonly string[]): void {
     this.updateQuery({ year: years.length ? [...years] : null });
   }
 
   protected clearFilters(): void {
-    this.updateQuery({ q: null, type: null, year: null, day: null });
+    this.updateQuery({ q: null, type: null, status: null, year: null, day: null });
   }
 
   private updateQuery(queryParams: Record<string, string | string[] | null>): void {
