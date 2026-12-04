@@ -20,6 +20,7 @@ from arsis.core.request_context import RequestIdMiddleware
 from arsis.core.spa_static import SpaStaticFiles
 from arsis.dashboard.router import router as dashboard_router
 from arsis.health.router import router as health_router
+from arsis.issues.router import router as issues_router
 from arsis.maintenance.router import router as maintenance_router
 from arsis.milestones.router import router as milestones_router
 from arsis.people.router import router as people_router
@@ -81,6 +82,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     install_exception_handlers(application)
     application.include_router(health_router)
     application.include_router(auth_router)
+    application.include_router(issues_router)
     application.include_router(sections_router)
     application.include_router(instruments_router)
     application.include_router(activities_router)

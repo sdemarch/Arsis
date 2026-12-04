@@ -51,6 +51,11 @@ export const appRoutes: Routes = [
           ),
       },
       {
+        path: 'issues',
+        loadComponent: () =>
+          import('./features/issues/issues-page.component').then((module) => module.IssuesPageComponent),
+      },
+      {
         path: 'settings/roles',
         loadComponent: () =>
           import('./features/settings/roles-page.component').then((module) => module.RolesPageComponent),

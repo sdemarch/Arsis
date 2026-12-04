@@ -68,6 +68,11 @@ export const NAVIGATION: readonly NavigationArea[] = [
     ],
   },
   {
+    label: 'Segnalazioni',
+    path: '/issues',
+    children: [{ label: 'Apri una segnalazione', path: '/issues' }],
+  },
+  {
     // Reached from the user menu, not the top bar (functional spec §13).
     label: 'Configurazioni',
     path: '/settings',

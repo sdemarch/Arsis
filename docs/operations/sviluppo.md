@@ -21,6 +21,20 @@ cd ..
 Dopo ogni modifica di `pyproject.toml` reinstallare il backend: un `.venv` vecchio
 può non avere tutte le dipendenze.
 
+## Segnalazioni GitHub
+
+La pagina **Segnalazioni** apre issue nel repository configurato. Per farle risultare
+aperte dal proprio account GitHub, creare un fine-grained personal access token con
+permesso **Issues: Read and write** sul repository e aggiungerlo solo al file `.env`
+locale:
+
+```text
+GITHUB_ISSUES_TOKEN=github_pat_...
+GITHUB_ISSUES_REPOSITORY=sdemarch/Arsis
+```
+
+Il token non viene inviato al browser, salvato nel database o incluso nei salvataggi.
+
 ## Database
 
 ```powershell

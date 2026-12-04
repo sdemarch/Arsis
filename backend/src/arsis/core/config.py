@@ -62,6 +62,10 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     app_version: str = Field(default_factory=application_version, pattern=r"^\d+\.\d+\.\d+$")
     update_repository: str = Field(default="sdemarch/Arsis", pattern=r"^[\w.-]+/[\w.-]+$")
+    github_issues_repository: str = Field(
+        default="sdemarch/Arsis", pattern=r"^[\w.-]+/[\w.-]+$"
+    )
+    github_issues_token: str | None = None
 
     @property
     def cors_origins(self) -> list[str]:
