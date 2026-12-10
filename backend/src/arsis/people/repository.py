@@ -25,12 +25,27 @@ class PeopleRepository:
         *,
         search: str | None = None,
         include_archived: bool = False,
+        role: str | None = None,
     ) -> Sequence[Person]:
         statement: Select[tuple[Person]] = select(Person)
+        if role:
+            # People who currently hold the role (active, not ended).
+            statement = statement.where(
+                select(PersonRole.id)
+                .where(
+                    PersonRole.person_id == Person.id,
+                    PersonRole.role_type == role,
+                    PersonRole.status == "active",
+                    PersonRole.end_date.is_(None),
+                    PersonRole.archived_at.is_(None),
+                )
+                .exists()
+            )
         if not include_archived:
             statement = statement.where(Person.archived_at.is_(None))
-        if search and (query := search.strip()):
-            pattern = f"%{query.casefold()}%"
+        # Every word must match some field, so "Anna Neri" finds Anna Neri.
+        for term in (search or "").casefold().split():
+            pattern = f"%{term}%"
             statement = statement.where(
                 or_(
                     func.lower(Person.first_name).like(pattern),

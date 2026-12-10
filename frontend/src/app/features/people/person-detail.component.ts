@@ -9,10 +9,11 @@ import { RoleTypesService } from '../../core/roles/role-types.service';
 import { DetailCardComponent } from '../../shared/ui/detail-card.component';
 import { ActivitiesService, Participation } from '../activities/activities.service';
 import { FamilyMember, PeopleService, Person, PersonDetail, PersonRole, PersonUpdate } from './people.service';
+import { PersonPickerComponent } from './person-picker.component';
 
 @Component({
   selector: 'arsis-person-detail',
-  imports: [DetailCardComponent, FormsModule, RouterLink],
+  imports: [DetailCardComponent, FormsModule, PersonPickerComponent, RouterLink],
   template: `
     @if (person(); as item) {
       <arsis-detail-card
@@ -61,11 +62,7 @@ import { FamilyMember, PeopleService, Person, PersonDetail, PersonRole, PersonUp
               } @empty { <p class="empty-value">Nessun familiare collegato. I fratelli iscritti ai corsi ricevono l’agevolazione “fratelli”, se configurata.</p> }
             </div>
             @if (editing()) {
-              <div class="role-add">
-                <input name="familySearch" type="search" placeholder="Cerca per nome…" [(ngModel)]="familyQuery" (ngModelChange)="searchFamily($event)" />
-                <select name="familyCandidate" [(ngModel)]="familyCandidate"><option [ngValue]="null">{{ familyResults().length ? 'Scegli la persona…' : 'Cerca una persona' }}</option>@for (candidate of familyResults(); track candidate.id) { <option [ngValue]="candidate.id">{{ candidate.last_name }} {{ candidate.first_name }}</option> }</select>
-                <button type="button" class="button button--secondary" [disabled]="!familyCandidate || saving()" (click)="linkFamily()">Collega</button>
-              </div>
+              <arsis-person-picker class="family-picker" placeholder="Aggiungi un fratello o una sorella: cerca per nome…" [exclude]="familyExcluded()" [disabled]="saving()" (picked)="linkFamily($event)" />
               @if (family().length) { <button type="button" class="text-button" (click)="leaveFamily()">Togli {{ item.first_name }} dal nucleo familiare</button> }
             }
           </section>
@@ -127,6 +124,7 @@ import { FamilyMember, PeopleService, Person, PersonDetail, PersonRole, PersonUp
     input, select, textarea { border: var(--border-thin) solid var(--border-default); border-radius: var(--radius-md); font: inherit; padding: var(--sp-2); width: 100%; }
     .role-list { display: grid; gap: var(--sp-2); } .role-list > div { align-items: center; background: var(--bg-raised); border-radius: var(--radius-md); display: flex; gap: var(--sp-3); padding: var(--sp-3); }
     .role-list small { color: var(--text-secondary); flex: 1; } .text-button { background: transparent; border: 0; color: var(--color-danger); cursor: pointer; }
+    .family-picker { margin-top: var(--sp-4); max-width: 480px; }
     .role-add { display: grid; gap: var(--sp-3); grid-template-columns: 1fr 160px auto; margin-top: var(--sp-4); } .role-add .button { white-space: nowrap; }
     .refund-total { color: var(--color-success); font-family: var(--font-display); font-size: var(--text-2xl); margin: 0; }
     .refund-breakdown { display: grid; gap: var(--sp-2); margin: var(--sp-3) 0; max-width: 440px; }
@@ -147,9 +145,8 @@ export class PersonDetailComponent {
   protected readonly person = signal<PersonDetail | null>(null);
   protected readonly roles = signal<PersonRole[]>([]);
   protected readonly family = signal<FamilyMember[]>([]);
-  protected readonly familyResults = signal<Person[]>([]);
-  protected familyQuery = '';
-  protected familyCandidate: number | null = null;
+  /** The person and their current family are never offered as siblings. */
+  protected readonly familyExcluded = computed(() => [this.personId, ...this.family().map((member) => member.id)]);
   protected readonly participations = toSignal(inject(ActivitiesService).participations(this.personId).pipe(catchError(() => of<Participation[]>([]))), { initialValue: [] });
   /** How the person's reimbursement total is made up. */
   protected readonly refunds = computed(() => {
@@ -241,18 +238,10 @@ export class PersonDetailComponent {
 
   protected roleLabel(type: string): string { return this.roleTypes.label(type); }
 
-  protected searchFamily(query: string): void {
-    this.familyCandidate = null;
-    if (query.trim().length < 2) { this.familyResults.set([]); return; }
-    const excluded = new Set([this.personId, ...this.family().map((member) => member.id)]);
-    this.peopleService.searchPeople(query).subscribe({ next: (people) => this.familyResults.set(people.filter((person) => !person.archived_at && !excluded.has(person.id))) });
-  }
-
-  protected linkFamily(): void {
-    if (!this.familyCandidate) return;
+  protected linkFamily(other: Person): void {
     this.saving.set(true); this.error.set(null);
-    this.peopleService.linkFamily(this.personId, this.familyCandidate).subscribe({
-      next: (members) => { this.family.set(members); this.familyQuery = ''; this.familyCandidate = null; this.familyResults.set([]); this.saving.set(false); },
+    this.peopleService.linkFamily(this.personId, other.id).subscribe({
+      next: (members) => { this.family.set(members); this.saving.set(false); },
       error: (response) => this.fail(response),
     });
   }

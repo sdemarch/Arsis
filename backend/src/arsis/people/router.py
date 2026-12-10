@@ -50,13 +50,16 @@ def list_people(
     q: Annotated[str | None, Query(max_length=200)] = None,
     sort: str | None = None,
     include_archived: bool = False,
+    role: Annotated[
+        str | None, Query(max_length=50, description="Solo chi ha il ruolo attivo")
+    ] = None,
 ) -> Page[PersonResponse]:
     sort_spec = parse_sort(
         sort, allowed_fields=_PERSON_SORT_FIELDS, default_field="last_name"
     )
     people = list(
         _service.list_people(
-            session, search=q, include_archived=include_archived
+            session, search=q, include_archived=include_archived, role=role
         )
     )
     people.sort(

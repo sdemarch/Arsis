@@ -109,9 +109,10 @@ export class PeopleService {
     );
   }
 
-  /** Active people matching a name, without their roles: one request, for pickers. */
-  searchPeople(query: string): Observable<Person[]> {
-    const params = new HttpParams().set('page_size', '20').set('q', query.trim());
+  /** Active people matching a name, optionally only those holding a role: one request, for pickers. */
+  searchPeople(query: string, role?: string): Observable<Person[]> {
+    let params = new HttpParams().set('page_size', '20').set('q', query.trim());
+    if (role) params = params.set('role', role);
     return this.http.get<Page<Person>>(`${API_URL}/people`, { params }).pipe(map((page) => page.items));
   }
 

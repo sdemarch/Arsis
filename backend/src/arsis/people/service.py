@@ -96,9 +96,10 @@ class PeopleService:
         *,
         search: str | None = None,
         include_archived: bool = False,
+        role: str | None = None,
     ) -> Sequence[Person]:
         return self._repository.list_people(
-            session, search=search, include_archived=include_archived
+            session, search=search, include_archived=include_archived, role=role
         )
 
     def get_person(self, session: Session, person_id: int) -> Person:

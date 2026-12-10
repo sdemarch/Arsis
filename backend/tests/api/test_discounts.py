@@ -257,3 +257,18 @@ def test_family_merge_and_self_link(client: TestClient) -> None:
     assert client.post(f"/api/v1/people/{a}/family", json={"person_id": a}).status_code == 409
     family_ids = {client.get(f"/api/v1/people/{pid}").json()["family_id"] for pid in (a, b, c, d)}
     assert len(family_ids) == 1 and None not in family_ids
+
+
+def test_people_search_matches_every_word(client: TestClient) -> None:
+    for first, last in (("Anna", "Neri"), ("Anna", "Rossi"), ("Luca", "Neri")):
+        client.post("/api/v1/people", json={"first_name": first, "last_name": last})
+    found = client.get("/api/v1/people", params={"q": "anna neri"}).json()["items"]
+    assert [(p["first_name"], p["last_name"]) for p in found] == [("Anna", "Neri")]
+    assert len(client.get("/api/v1/people", params={"q": "neri"}).json()["items"]) == 2
+
+
+def test_people_search_by_active_role(client: TestClient) -> None:
+    student = _person(client, "Anna", role="student")
+    _person(client, "Anna", role="teacher")
+    found = client.get("/api/v1/people", params={"q": "anna", "role": "student"}).json()["items"]
+    assert [person["id"] for person in found] == [student]
