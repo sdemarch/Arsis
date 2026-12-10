@@ -1,4 +1,4 @@
-.PHONY: install dev dev-fe dev-be init-db seed bootstrap-admin setup-db build lint typecheck test test-fe test-be check-schema clean help
+.PHONY: install dev dev-fe dev-be init-db seed bootstrap-admin reset-password setup-db build lint typecheck test test-fe test-be check-schema clean help
 
 PYTHON ?= py -3.14
 NPM ?= npm
@@ -43,6 +43,9 @@ seed: ## Inserisce o aggiorna i dati dimostrativi locali
 
 bootstrap-admin: ## Crea in modo interattivo il primo responsabile
 	cd backend && $(PYTHON) -m arsis.auth.bootstrap --email "$(EMAIL)" --display-name "$(NAME)"
+
+reset-password: ## Imposta in modo interattivo una nuova password (EMAIL=...)
+	cd backend && $(PYTHON) -m arsis.auth.reset_password --email "$(EMAIL)"
 
 setup-db: init-db seed ## Inizializza il database e applica il seed locale
 

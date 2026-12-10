@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from arsis.auth.service import bootstrap_first_responsible
+from arsis.auth.service import bootstrap_first_responsible, reset_password
 from arsis.core.database import get_database_session
 from arsis.core.errors import ConflictError
 from arsis.generated.models import Base, RefreshSession
@@ -139,3 +139,35 @@ def test_bootstrap_can_only_create_the_first_user(auth_app) -> None:
             display_name="Secondo",
             password="another secure password",
         )
+
+
+def test_reset_password_replaces_password_and_revokes_sessions(auth_app) -> None:
+    application, factory = auth_app
+    new_password = "a brand new local password"
+    with TestClient(application) as client:
+        assert _login(client).status_code == 200
+
+        with factory() as session:
+            user = reset_password(session, email=" Responsabile@Example.it ", password=new_password)
+        assert user.email == EMAIL
+
+        assert client.post("/api/v1/auth/refresh").status_code == 401
+        assert _login(client).status_code == 401
+        relogin = client.post(
+            "/api/v1/auth/login", json={"email": EMAIL, "password": new_password}
+        )
+        assert relogin.status_code == 200
+
+    with factory() as session:
+        open_sessions = session.scalars(
+            select(RefreshSession).where(RefreshSession.revoked_at.is_(None))
+        ).all()
+    assert len(open_sessions) == 1  # only the session opened with the new password
+
+
+def test_reset_password_rejects_short_password_and_unknown_user(auth_app) -> None:
+    _application, factory = auth_app
+    with factory() as session, pytest.raises(ValueError, match="12 caratteri"):
+        reset_password(session, email=EMAIL, password="short")
+    with factory() as session, pytest.raises(ValueError, match="Nessun utente"):
+        reset_password(session, email="nessuno@example.it", password="long enough password")
