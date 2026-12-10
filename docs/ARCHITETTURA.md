@@ -144,7 +144,7 @@ Regole di dominio che lo schema o i servizi garantiscono:
 | Area | Tabelle | Regole |
 |---|---|---|
 | Sicurezza | `users`, `refresh_sessions` | email univoca senza distinzione di maiuscole; refresh token solo come hash SHA-256 |
-| Anagrafica | `people`, `person_roles`, `members`, `musicians`, `students`, `teachers`, `associated_contacts` | un ruolo attivo per tipo e persona; contatto associato diverso dalla persona e senza duplicati attivi |
+| Anagrafica | `people`, `person_roles`, `musicians`, `students`, `teachers`, `associated_contacts` | un ruolo attivo per tipo e persona; contatto associato diverso dalla persona e senza duplicati attivi |
 | Cataloghi | `sections`, `instruments`, `musician_instruments` | nomi univoci fra gli attivi; ogni strumento ha una sezione; le sezioni del musicante derivano dagli strumenti; al massimo uno strumento principale |
 | Attività | `activities`, `activity_participants` | coppia attività–persona univoca; i convocati sono materializzati e non cambiano se cambia il ruolo |
 | Scuola | `courses`, `course_installment_templates`, `enrollments`, `enrollment_discounts`, `lessons`, `lesson_attendances` | insegnante con ruolo attivo; `annual_fee >= 0`; nessuna iscrizione attiva duplicata; giorno e orario del corso non generano lezioni |

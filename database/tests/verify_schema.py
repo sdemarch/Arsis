@@ -23,7 +23,6 @@ EXPECTED_TABLES = {
     "instruments",
     "lesson_attendances",
     "lessons",
-    "members",
     "milestone_achievements",
     "milestone_resets",
     "milestones",

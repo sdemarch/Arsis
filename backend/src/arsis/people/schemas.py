@@ -1,8 +1,13 @@
 """Public HTTP contracts for the people registry."""
 
+from typing import Annotated
+
 from pydantic import Field
 
 from arsis.core.api_models import ApiModel
+
+# Registry dates travel as ISO strings, as they are stored.
+IsoDate = Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}$")]
 
 
 class PersonCreateRequest(ApiModel):
@@ -16,6 +21,10 @@ class PersonCreateRequest(ApiModel):
     phone: str | None = None
     photo_key: str | None = None
     notes: str | None = None
+    membership_number: str | None = Field(default=None, max_length=50)
+    admission_date: IsoDate | None = None
+    withdrawal_date: IsoDate | None = None
+    registration_date: IsoDate | None = None
     roles: list[str] = Field(default_factory=list)
 
 
@@ -35,6 +44,10 @@ class PersonUpdateRequest(ApiModel):
     phone: str | None = None
     photo_key: str | None = None
     notes: str | None = None
+    membership_number: str | None = Field(default=None, max_length=50)
+    admission_date: IsoDate | None = None
+    withdrawal_date: IsoDate | None = None
+    registration_date: IsoDate | None = None
 
 
 class PersonResponse(ApiModel):
@@ -49,6 +62,10 @@ class PersonResponse(ApiModel):
     phone: str | None
     photo_key: str | None
     notes: str | None
+    membership_number: str | None
+    admission_date: str | None
+    withdrawal_date: str | None
+    registration_date: str | None
     created_at: str
     created_by: int | None
     updated_at: str

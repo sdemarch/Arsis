@@ -8,7 +8,7 @@ from decimal import Decimal
 from sqlalchemy import Boolean, ForeignKey, Integer, Numeric, Text, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-SCHEMA_FINGERPRINT = "2da5e92d50523ba4"
+SCHEMA_FINGERPRINT = "a285550e245d8abd"
 
 
 class Base(DeclarativeBase):
@@ -326,25 +326,6 @@ class Lesson(Base):
     version: Mapped[int] = mapped_column(Integer, primary_key=False, nullable=False, server_default=text('1'))
 
 
-class Member(Base):
-    __tablename__ = "members"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, nullable=False)
-    person_role_id: Mapped[int] = mapped_column(Integer, ForeignKey('person_roles.id', ondelete='RESTRICT'), primary_key=False, nullable=False)
-    membership_number: Mapped[str | None] = mapped_column(Text, primary_key=False, nullable=True)
-    membership_start_date: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False)
-    membership_end_date: Mapped[str | None] = mapped_column(Text, primary_key=False, nullable=True)
-    annual_fee: Mapped[Decimal | None] = mapped_column(Numeric(scale=2), primary_key=False, nullable=True)
-    notes: Mapped[str | None] = mapped_column(Text, primary_key=False, nullable=True)
-    created_at: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False, server_default=text('CURRENT_TIMESTAMP'))
-    created_by: Mapped[int | None] = mapped_column(Integer, ForeignKey('users.id', ondelete='RESTRICT'), primary_key=False, nullable=True)
-    updated_at: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False, server_default=text('CURRENT_TIMESTAMP'))
-    updated_by: Mapped[int | None] = mapped_column(Integer, ForeignKey('users.id', ondelete='RESTRICT'), primary_key=False, nullable=True)
-    archived_at: Mapped[str | None] = mapped_column(Text, primary_key=False, nullable=True)
-    archived_by: Mapped[int | None] = mapped_column(Integer, ForeignKey('users.id', ondelete='RESTRICT'), primary_key=False, nullable=True)
-    version: Mapped[int] = mapped_column(Integer, primary_key=False, nullable=False, server_default=text('1'))
-
-
 class MilestoneAchievement(Base):
     __tablename__ = "milestone_achievements"
 
@@ -440,6 +421,10 @@ class Person(Base):
     archived_at: Mapped[str | None] = mapped_column(Text, primary_key=False, nullable=True)
     archived_by: Mapped[int | None] = mapped_column(Integer, ForeignKey('users.id', ondelete='RESTRICT'), primary_key=False, nullable=True)
     version: Mapped[int] = mapped_column(Integer, primary_key=False, nullable=False, server_default=text('1'))
+    membership_number: Mapped[str | None] = mapped_column(Text, primary_key=False, nullable=True)
+    admission_date: Mapped[str | None] = mapped_column(Text, primary_key=False, nullable=True)
+    withdrawal_date: Mapped[str | None] = mapped_column(Text, primary_key=False, nullable=True)
+    registration_date: Mapped[str | None] = mapped_column(Text, primary_key=False, nullable=True)
 
 
 class PersonRole(Base):
@@ -574,4 +559,4 @@ class User(Base):
     version: Mapped[int] = mapped_column(Integer, primary_key=False, nullable=False, server_default=text('1'))
 
 
-__all__ = ['Base', 'SCHEMA_FINGERPRINT', 'AccountingCategory', 'AccountingMovement', 'AccountingOpeningBalance', 'Activity', 'ActivityParticipant', 'ActivitySeries', 'AppSetting', 'AssociatedContact', 'AuditEvent', 'CourseInstallmentTemplate', 'Course', 'EnrollmentDiscount', 'Enrollment', 'Instrument', 'LessonAttendance', 'Lesson', 'Member', 'MilestoneAchievement', 'MilestoneReset', 'Milestone', 'MusicianInstrument', 'Musician', 'Person', 'PersonRole', 'Place', 'RefreshSession', 'RoleType', 'Section', 'Student', 'Teacher', 'User']
+__all__ = ['Base', 'SCHEMA_FINGERPRINT', 'AccountingCategory', 'AccountingMovement', 'AccountingOpeningBalance', 'Activity', 'ActivityParticipant', 'ActivitySeries', 'AppSetting', 'AssociatedContact', 'AuditEvent', 'CourseInstallmentTemplate', 'Course', 'EnrollmentDiscount', 'Enrollment', 'Instrument', 'LessonAttendance', 'Lesson', 'MilestoneAchievement', 'MilestoneReset', 'Milestone', 'MusicianInstrument', 'Musician', 'Person', 'PersonRole', 'Place', 'RefreshSession', 'RoleType', 'Section', 'Student', 'Teacher', 'User']

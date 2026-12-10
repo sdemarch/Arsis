@@ -1,4 +1,5 @@
 from collections.abc import Iterator
+from datetime import datetime
 from io import BytesIO
 
 import pytest
@@ -284,9 +285,117 @@ def test_people_creation_and_excel_import_with_roles(people_app: FastAPI) -> Non
         )
         template_workbook = load_workbook(BytesIO(template.content), read_only=True)
         assert template_workbook.sheetnames == ["Anagrafiche", "Legenda"]
-        legend = template_workbook["Legenda"]
-        assert legend[8][0].value == "Socio"
-        assert legend[11][1].value == "teacher"
+        headers = [cell.value for cell in next(template_workbook["Anagrafiche"].iter_rows())]
+        assert {
+            "membership_number", "admission_date", "birth_place", "birth_date",
+            "residence_address", "withdrawal_date", "registration_date",
+        } <= set(headers)
+        legend_rows = [
+            tuple(cell.value for cell in row)
+            for row in template_workbook["Legenda"].iter_rows()
+        ]
+        assert ("Socio", "member") in legend_rows
+        assert ("Insegnante", "teacher") in legend_rows
+
+
+def test_people_registry_fields_via_api_and_excel(people_app: FastAPI) -> None:
+    with TestClient(people_app) as client:
+        headers = _headers(client)
+        created = client.post(
+            "/api/v1/people",
+            headers=headers,
+            json={
+                "first_name": "Luca",
+                "last_name": "Verdi",
+                "membership_number": "A-12",
+                "admission_date": "2020-03-01",
+                "registration_date": "2020-03-05",
+                "birth_place": "Modena",
+            },
+        )
+        assert created.status_code == 201
+        person = created.json()
+        assert person["membership_number"] == "A-12"
+        assert person["admission_date"] == "2020-03-01"
+        assert person["registration_date"] == "2020-03-05"
+        assert person["withdrawal_date"] is None
+
+        early_withdrawal = client.patch(
+            f"/api/v1/people/{person['id']}",
+            headers=headers,
+            json={"version": person["version"], "withdrawal_date": "2019-12-31"},
+        )
+        assert early_withdrawal.status_code == 422
+        assert early_withdrawal.json()["error"]["code"] == "INVALID_PERSON"
+
+        bad_format = client.patch(
+            f"/api/v1/people/{person['id']}",
+            headers=headers,
+            json={"version": person["version"], "withdrawal_date": "31/12/2024"},
+        )
+        assert bad_format.status_code == 422
+
+        withdrawn = client.patch(
+            f"/api/v1/people/{person['id']}",
+            headers=headers,
+            json={"version": person["version"], "withdrawal_date": "2024-12-31"},
+        )
+        assert withdrawn.status_code == 200
+        assert withdrawn.json()["withdrawal_date"] == "2024-12-31"
+
+        workbook = Workbook()
+        worksheet = workbook.active
+        worksheet.append([
+            "Nome", "Cognome", "Numero Tessera", "Data Ammissione", "Luogo di nascita",
+            "Data di nascita", "Indirizzo", "Data recesso/esclusione", "Data registrazione",
+        ])
+        worksheet.append([
+            "Sara", "Gialli", 77, datetime(2021, 9, 1), "Parma",
+            "04/07/2001", "Via Emilia 3", None, "2021-09-02",
+        ])
+        imported = client.post(
+            "/api/v1/people/import", headers=headers, files=_xlsx_upload(workbook)
+        )
+        assert imported.status_code == 200, imported.json()
+        sara = client.get("/api/v1/people?q=sara", headers=headers).json()["items"][0]
+        detail = client.get(f"/api/v1/people/{sara['id']}", headers=headers).json()
+        assert detail["membership_number"] == "77"
+        assert detail["admission_date"] == "2021-09-01"
+        assert detail["birth_place"] == "Parma"
+        assert detail["birth_date"] == "2001-07-04"
+        assert detail["residence_address"] == "Via Emilia 3"
+        assert detail["withdrawal_date"] is None
+        assert detail["registration_date"] == "2021-09-02"
+
+        invalid = Workbook()
+        invalid.active.append(["first_name", "last_name", "admission_date", "withdrawal_date"])
+        invalid.active.append(["Ugo", "Rosa", "2022-01-10", "2021-01-10"])
+        rejected = client.post(
+            "/api/v1/people/import", headers=headers, files=_xlsx_upload(invalid)
+        )
+        assert rejected.status_code == 422
+        assert rejected.json()["error"]["details"] == {"row": 2}
+
+        bad_date = Workbook()
+        bad_date.active.append(["Nome", "Cognome", "Data ammissione"])
+        bad_date.active.append(["Ugo", "Rosa", "ieri"])
+        rejected = client.post(
+            "/api/v1/people/import", headers=headers, files=_xlsx_upload(bad_date)
+        )
+        assert rejected.status_code == 422
+        assert "Data ammissione" in rejected.json()["error"]["message"]
+
+
+def _xlsx_upload(workbook: Workbook) -> dict[str, tuple[str, bytes, str]]:
+    content = BytesIO()
+    workbook.save(content)
+    return {
+        "file": (
+            "anagrafiche.xlsx",
+            content.getvalue(),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+    }
 
 
 def test_activities_crud_and_archiving(people_app: FastAPI) -> None:

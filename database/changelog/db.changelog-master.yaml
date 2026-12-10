@@ -41,3 +41,9 @@ databaseChangeLog:
   - include:
       file: changes/0014-activity-series.sql
       relativeToChangelogFile: true
+  - include:
+      file: changes/0015-people-registry-fields.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/0016-drop-members.sql
+      relativeToChangelogFile: true
