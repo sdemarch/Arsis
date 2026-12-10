@@ -24,6 +24,7 @@ export interface PersonDetail extends Person {
   readonly membership_number: string | null;
   readonly admission_date: string | null;
   readonly progressive_number: number | null;
+  readonly family_id: number | null;
   readonly withdrawal_date: string | null;
   readonly notes: string | null;
   readonly version: number;
@@ -75,6 +76,14 @@ export interface PersonUpdate {
   readonly notes?: string | null;
 }
 
+/** Another member of a person's family (a sibling). */
+export interface FamilyMember {
+  readonly id: number;
+  readonly first_name: string;
+  readonly last_name: string;
+  readonly archived_at: string | null;
+}
+
 export interface PersonListItem extends Person {
   readonly roles: string[];
 }
@@ -98,6 +107,25 @@ export class PeopleService {
         ).pipe(map((items) => ({ ...page, items }))),
       ),
     );
+  }
+
+  /** Active people matching a name, without their roles: one request, for pickers. */
+  searchPeople(query: string): Observable<Person[]> {
+    const params = new HttpParams().set('page_size', '20').set('q', query.trim());
+    return this.http.get<Page<Person>>(`${API_URL}/people`, { params }).pipe(map((page) => page.items));
+  }
+
+  listFamily(personId: number): Observable<FamilyMember[]> {
+    return this.http.get<FamilyMember[]>(`${API_URL}/people/${personId}/family`);
+  }
+
+  /** Puts the two people in the same family; returns the members besides personId. */
+  linkFamily(personId: number, otherId: number): Observable<FamilyMember[]> {
+    return this.http.post<FamilyMember[]>(`${API_URL}/people/${personId}/family`, { person_id: otherId });
+  }
+
+  leaveFamily(personId: number): Observable<void> {
+    return this.http.delete<void>(`${API_URL}/people/${personId}/family`);
   }
 
   getPerson(personId: number): Observable<PersonDetail> {

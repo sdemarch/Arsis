@@ -51,6 +51,7 @@ class PersonUpdateRequest(ApiModel):
 class PersonResponse(ApiModel):
     id: int
     progressive_number: int | None
+    family_id: int | None
     first_name: str
     last_name: str
     birth_date: str | None
@@ -107,3 +108,14 @@ class PersonRoleResponse(ApiModel):
     archived_at: str | None
     archived_by: int | None
     version: int
+
+
+class FamilyLinkRequest(ApiModel):
+    person_id: int = Field(ge=1)
+
+
+class FamilyMemberResponse(ApiModel):
+    id: int
+    first_name: str
+    last_name: str
+    archived_at: str | None

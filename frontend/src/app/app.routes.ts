@@ -73,6 +73,11 @@ export const appRoutes: Routes = [
           import('./features/settings/places-page.component').then((module) => module.PlacesPageComponent),
       },
       {
+        path: 'settings/discount-rules',
+        loadComponent: () =>
+          import('./features/settings/discount-rules-page.component').then((module) => module.DiscountRulesPageComponent),
+      },
+      {
         path: 'settings/activity-refund-rules',
         loadComponent: () =>
           import('./features/settings/activity-refund-rules-page.component').then(

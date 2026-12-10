@@ -17,6 +17,27 @@ export interface Enrollment {
   readonly notes: string | null;
   readonly archived_at: string | null;
   readonly version: number;
+  /** Fee agreed at enrollment, the discount applied and what is left to pay. */
+  readonly annual_fee: string | null;
+  readonly discount: EnrollmentDiscount | null;
+  readonly final_fee: string | null;
+}
+
+export interface EnrollmentDiscount {
+  /** Manual discounts are never changed by the rules. */
+  readonly manual: boolean;
+  readonly rule_id: number | null;
+  readonly rule_name: string | null;
+  readonly discount_type: 'fixed' | 'percentage';
+  readonly value: string;
+  readonly amount: string;
+  readonly reason: string | null;
+}
+
+export interface ManualDiscount {
+  readonly discount_type: 'fixed' | 'percentage';
+  readonly value: string;
+  readonly reason: string | null;
 }
 
 export interface EnrollmentWrite {
@@ -37,5 +58,7 @@ export class EnrollmentsService {
   get(id: number): Observable<Enrollment> { return this.http.get<Enrollment>(`${API_URL}/enrollments/${id}`); }
   create(payload: EnrollmentWrite): Observable<Enrollment> { return this.http.post<Enrollment>(`${API_URL}/enrollments`, payload); }
   update(id: number, payload: EnrollmentWrite): Observable<Enrollment> { return this.http.patch<Enrollment>(`${API_URL}/enrollments/${id}`, payload); }
+  setManualDiscount(id: number, payload: ManualDiscount): Observable<Enrollment> { return this.http.put<Enrollment>(`${API_URL}/enrollments/${id}/discount`, payload); }
+  clearManualDiscount(id: number): Observable<Enrollment> { return this.http.delete<Enrollment>(`${API_URL}/enrollments/${id}/discount`); }
   archive(id: number, version: number): Observable<Enrollment> { return this.http.delete<Enrollment>(`${API_URL}/enrollments/${id}`, { params: new HttpParams().set('version', version) }); }
 }

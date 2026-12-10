@@ -2,17 +2,17 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { catchError, forkJoin, of } from 'rxjs';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 
 import { ApiError } from '../../core/api/api.types';
 import { RoleTypesService } from '../../core/roles/role-types.service';
 import { DetailCardComponent } from '../../shared/ui/detail-card.component';
 import { ActivitiesService, Participation } from '../activities/activities.service';
-import { PeopleService, PersonDetail, PersonRole, PersonUpdate } from './people.service';
+import { FamilyMember, PeopleService, Person, PersonDetail, PersonRole, PersonUpdate } from './people.service';
 
 @Component({
   selector: 'arsis-person-detail',
-  imports: [DetailCardComponent, FormsModule],
+  imports: [DetailCardComponent, FormsModule, RouterLink],
   template: `
     @if (person(); as item) {
       <arsis-detail-card
@@ -51,6 +51,23 @@ import { PeopleService, PersonDetail, PersonRole, PersonUpdate } from './people.
               <label><span>Data ammissione</span>@if (editing()) { <input name="admissionDate" type="date" [(ngModel)]="draft.admission_date" /> } @else { <strong>{{ formatDate(item.admission_date) || 'Non indicata' }}</strong> }</label>
               <label><span>Data recesso/esclusione</span>@if (editing()) { <input name="withdrawalDate" type="date" [(ngModel)]="draft.withdrawal_date" [min]="draft.admission_date" /> } @else { <strong>{{ formatDate(item.withdrawal_date) || 'Nessuna' }}</strong> }</label>
             </div>
+          </section>
+
+          <section>
+            <header><div><p class="section-kicker">Famiglia</p><h2>Nucleo familiare</h2></div></header>
+            <div class="role-list">
+              @for (member of family(); track member.id) {
+                <div><a [routerLink]="['/people', member.id]">{{ member.first_name }} {{ member.last_name }}</a><small>{{ member.archived_at ? 'Archiviata' : 'Fratello o sorella' }}</small></div>
+              } @empty { <p class="empty-value">Nessun familiare collegato. I fratelli iscritti ai corsi ricevono l’agevolazione “fratelli”, se configurata.</p> }
+            </div>
+            @if (editing()) {
+              <div class="role-add">
+                <input name="familySearch" type="search" placeholder="Cerca per nome…" [(ngModel)]="familyQuery" (ngModelChange)="searchFamily($event)" />
+                <select name="familyCandidate" [(ngModel)]="familyCandidate"><option [ngValue]="null">{{ familyResults().length ? 'Scegli la persona…' : 'Cerca una persona' }}</option>@for (candidate of familyResults(); track candidate.id) { <option [ngValue]="candidate.id">{{ candidate.last_name }} {{ candidate.first_name }}</option> }</select>
+                <button type="button" class="button button--secondary" [disabled]="!familyCandidate || saving()" (click)="linkFamily()">Collega</button>
+              </div>
+              @if (family().length) { <button type="button" class="text-button" (click)="leaveFamily()">Togli {{ item.first_name }} dal nucleo familiare</button> }
+            }
           </section>
 
           <section>
@@ -129,6 +146,10 @@ export class PersonDetailComponent {
   private readonly personId = Number(this.route.snapshot.paramMap.get('personId'));
   protected readonly person = signal<PersonDetail | null>(null);
   protected readonly roles = signal<PersonRole[]>([]);
+  protected readonly family = signal<FamilyMember[]>([]);
+  protected readonly familyResults = signal<Person[]>([]);
+  protected familyQuery = '';
+  protected familyCandidate: number | null = null;
   protected readonly participations = toSignal(inject(ActivitiesService).participations(this.personId).pipe(catchError(() => of<Participation[]>([]))), { initialValue: [] });
   /** How the person's reimbursement total is made up. */
   protected readonly refunds = computed(() => {
@@ -220,9 +241,32 @@ export class PersonDetailComponent {
 
   protected roleLabel(type: string): string { return this.roleTypes.label(type); }
 
+  protected searchFamily(query: string): void {
+    this.familyCandidate = null;
+    if (query.trim().length < 2) { this.familyResults.set([]); return; }
+    const excluded = new Set([this.personId, ...this.family().map((member) => member.id)]);
+    this.peopleService.searchPeople(query).subscribe({ next: (people) => this.familyResults.set(people.filter((person) => !person.archived_at && !excluded.has(person.id))) });
+  }
+
+  protected linkFamily(): void {
+    if (!this.familyCandidate) return;
+    this.saving.set(true); this.error.set(null);
+    this.peopleService.linkFamily(this.personId, this.familyCandidate).subscribe({
+      next: (members) => { this.family.set(members); this.familyQuery = ''; this.familyCandidate = null; this.familyResults.set([]); this.saving.set(false); },
+      error: (response) => this.fail(response),
+    });
+  }
+
+  protected leaveFamily(): void {
+    const person = this.person();
+    if (!person || !window.confirm(`Togliere ${person.first_name} dal nucleo familiare? Le agevolazioni per i fratelli verranno ricalcolate.`)) return;
+    this.saving.set(true); this.error.set(null);
+    this.peopleService.leaveFamily(this.personId).subscribe({ next: () => this.finishAndReload(), error: (response) => this.fail(response) });
+  }
+
   private load(): void {
-    forkJoin({ person: this.peopleService.getPerson(this.personId), roles: this.peopleService.listRoles(this.personId) }).subscribe({
-      next: ({ person, roles }) => { this.person.set(person); this.roles.set(roles); this.draft = this.toDraft(person); this.saving.set(false); },
+    forkJoin({ person: this.peopleService.getPerson(this.personId), roles: this.peopleService.listRoles(this.personId), family: this.peopleService.listFamily(this.personId) }).subscribe({
+      next: ({ person, roles, family }) => { this.person.set(person); this.roles.set(roles); this.family.set(family); this.draft = this.toDraft(person); this.saving.set(false); },
       error: (response) => this.fail(response),
     });
   }
