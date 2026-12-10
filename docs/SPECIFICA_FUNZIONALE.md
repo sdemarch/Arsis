@@ -235,6 +235,11 @@ Campi previsti:
 - luogo di nascita;
 - codice fiscale;
 - indirizzo di residenza;
+- numero tessera;
+- data di ammissione;
+- numero progressivo, assegnato automaticamente a ogni nuova persona a partire da 1 e mai riutilizzato;
+- data di registrazione, impostata automaticamente alla data di inserimento;
+- data di recesso o esclusione, non precedente alla data di ammissione;
 - email;
 - telefono;
 - foto;
@@ -242,6 +247,10 @@ Campi previsti:
 - stato attivo/archiviato.
 
 Nome e cognome sono obbligatori. Gli altri campi possono essere valorizzati in base alle informazioni disponibili.
+
+### 8.3.1 Nucleo familiare
+
+Una persona può essere collegata ad altre persone dello stesso nucleo familiare (fratelli e sorelle). Il collegamento unisce i due nuclei se entrambi ne hanno già uno; un nucleo che resta con una sola persona si scioglie. Il nucleo familiare determina l’agevolazione per i fratelli sulle iscrizioni ai corsi (§10.5).
 
 ### 8.4 Contatti associati
 
@@ -482,10 +491,14 @@ Dati previsti:
 
 Regole:
 
-- la tariffa base deriva dal corso ed è uguale per tutti gli iscritti;
-- l’iscrizione può applicare un’agevolazione;
-- l’agevolazione può essere espressa come importo fisso o percentuale;
-- la motivazione può indicare casi come fratelli o accordi specifici;
+- la tariffa base deriva dal corso ed è uguale per tutti gli iscritti; l’iscrizione conserva la tariffa in vigore quando è stata creata;
+- l’iscrizione può applicare un’agevolazione, espressa come importo fisso o percentuale;
+- le agevolazioni automatiche derivano da regole configurabili (Configurazioni › Agevolazioni), valide per tutti i corsi o per un corso:
+  - **fratelli**: l’allievo ha nel proprio nucleo familiare un’altra persona con un’iscrizione attiva nello stesso periodo; l’agevolazione spetta a tutti i fratelli, compreso il primo iscritto;
+  - **età**: l’allievo ha meno di N anni alla data di inizio dell’iscrizione;
+- se più regole valgono per la stessa iscrizione si applica solo quella più conveniente;
+- le agevolazioni automatiche si ricalcolano quando cambia un’iscrizione o il nucleo familiare; le modifiche alle regole valgono per le iscrizioni esistenti solo con il comando “Applica alle iscrizioni attive”;
+- un’agevolazione impostata a mano, con motivazione (per esempio un accordo specifico), prevale sulle regole e non viene ricalcolata; può valere anche zero;
 - il totale agevolato deve essere mostrato, ma non costituisce ancora un credito contabile;
 - lo stesso allievo non può avere due iscrizioni attive duplicate allo stesso corso e nello stesso periodo.
 

@@ -2,17 +2,18 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { catchError, forkJoin, of } from 'rxjs';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 
 import { ApiError } from '../../core/api/api.types';
 import { RoleTypesService } from '../../core/roles/role-types.service';
 import { DetailCardComponent } from '../../shared/ui/detail-card.component';
 import { ActivitiesService, Participation } from '../activities/activities.service';
-import { PeopleService, PersonDetail, PersonRole, PersonUpdate } from './people.service';
+import { FamilyMember, PeopleService, Person, PersonDetail, PersonRole, PersonUpdate } from './people.service';
+import { PersonPickerComponent } from './person-picker.component';
 
 @Component({
   selector: 'arsis-person-detail',
-  imports: [DetailCardComponent, FormsModule],
+  imports: [DetailCardComponent, FormsModule, PersonPickerComponent, RouterLink],
   template: `
     @if (person(); as item) {
       <arsis-detail-card
@@ -36,11 +37,34 @@ import { PeopleService, PersonDetail, PersonRole, PersonUpdate } from './people.
             <div class="field-grid">
               <label><span>Nome</span>@if (editing()) { <input name="firstName" [(ngModel)]="draft.first_name" required /> } @else { <strong>{{ item.first_name }}</strong> }</label>
               <label><span>Cognome</span>@if (editing()) { <input name="lastName" [(ngModel)]="draft.last_name" required /> } @else { <strong>{{ item.last_name }}</strong> }</label>
-              <label><span>Data di nascita</span>@if (editing()) { <input name="birthDate" type="date" [(ngModel)]="draft.birth_date" /> } @else { <strong>{{ item.birth_date || 'Non indicata' }}</strong> }</label>
+              <label><span>Data di nascita</span>@if (editing()) { <input name="birthDate" type="date" [(ngModel)]="draft.birth_date" /> } @else { <strong>{{ formatDate(item.birth_date) || 'Non indicata' }}</strong> }</label>
               <label><span>Luogo di nascita</span>@if (editing()) { <input name="birthPlace" [(ngModel)]="draft.birth_place" /> } @else { <strong>{{ item.birth_place || 'Non indicato' }}</strong> }</label>
               <label><span>Codice fiscale</span>@if (editing()) { <input name="taxCode" [(ngModel)]="draft.tax_code" /> } @else { <strong>{{ item.tax_code || 'Non indicato' }}</strong> }</label>
               <label class="field-grid__wide"><span>Indirizzo</span>@if (editing()) { <input name="address" [(ngModel)]="draft.residence_address" /> } @else { <strong>{{ item.residence_address || 'Non indicato' }}</strong> }</label>
             </div>
+          </section>
+
+          <section>
+            <header><div><p class="section-kicker">Libro soci</p><h2>Tesseramento</h2></div></header>
+            <div class="field-grid">
+              <label><span>Numero progressivo</span><strong>{{ item.progressive_number ?? 'Non assegnato' }}</strong></label>
+              <label><span>Numero tessera</span>@if (editing()) { <input name="membershipNumber" [(ngModel)]="draft.membership_number" maxlength="50" /> } @else { <strong>{{ item.membership_number || 'Non indicato' }}</strong> }</label>
+              <label><span>Data ammissione</span>@if (editing()) { <input name="admissionDate" type="date" [(ngModel)]="draft.admission_date" /> } @else { <strong>{{ formatDate(item.admission_date) || 'Non indicata' }}</strong> }</label>
+              <label><span>Data recesso/esclusione</span>@if (editing()) { <input name="withdrawalDate" type="date" [(ngModel)]="draft.withdrawal_date" [min]="draft.admission_date" /> } @else { <strong>{{ formatDate(item.withdrawal_date) || 'Nessuna' }}</strong> }</label>
+            </div>
+          </section>
+
+          <section>
+            <header><div><p class="section-kicker">Famiglia</p><h2>Nucleo familiare</h2></div></header>
+            <div class="role-list">
+              @for (member of family(); track member.id) {
+                <div><a [routerLink]="['/people', member.id]">{{ member.first_name }} {{ member.last_name }}</a><small>{{ member.archived_at ? 'Archiviata' : 'Fratello o sorella' }}</small></div>
+              } @empty { <p class="empty-value">Nessun familiare collegato. I fratelli iscritti ai corsi ricevono l’agevolazione “fratelli”, se configurata.</p> }
+            </div>
+            @if (editing()) {
+              <arsis-person-picker class="family-picker" placeholder="Aggiungi un fratello o una sorella: cerca per nome…" [exclude]="familyExcluded()" [disabled]="saving()" (picked)="linkFamily($event)" />
+              @if (family().length) { <button type="button" class="text-button" (click)="leaveFamily()">Togli {{ item.first_name }} dal nucleo familiare</button> }
+            }
           </section>
 
           <section>
@@ -100,6 +124,7 @@ import { PeopleService, PersonDetail, PersonRole, PersonUpdate } from './people.
     input, select, textarea { border: var(--border-thin) solid var(--border-default); border-radius: var(--radius-md); font: inherit; padding: var(--sp-2); width: 100%; }
     .role-list { display: grid; gap: var(--sp-2); } .role-list > div { align-items: center; background: var(--bg-raised); border-radius: var(--radius-md); display: flex; gap: var(--sp-3); padding: var(--sp-3); }
     .role-list small { color: var(--text-secondary); flex: 1; } .text-button { background: transparent; border: 0; color: var(--color-danger); cursor: pointer; }
+    .family-picker { margin-top: var(--sp-4); max-width: 480px; }
     .role-add { display: grid; gap: var(--sp-3); grid-template-columns: 1fr 160px auto; margin-top: var(--sp-4); } .role-add .button { white-space: nowrap; }
     .refund-total { color: var(--color-success); font-family: var(--font-display); font-size: var(--text-2xl); margin: 0; }
     .refund-breakdown { display: grid; gap: var(--sp-2); margin: var(--sp-3) 0; max-width: 440px; }
@@ -119,6 +144,9 @@ export class PersonDetailComponent {
   private readonly personId = Number(this.route.snapshot.paramMap.get('personId'));
   protected readonly person = signal<PersonDetail | null>(null);
   protected readonly roles = signal<PersonRole[]>([]);
+  protected readonly family = signal<FamilyMember[]>([]);
+  /** The person and their current family are never offered as siblings. */
+  protected readonly familyExcluded = computed(() => [this.personId, ...this.family().map((member) => member.id)]);
   protected readonly participations = toSignal(inject(ActivitiesService).participations(this.personId).pipe(catchError(() => of<Participation[]>([]))), { initialValue: [] });
   /** How the person's reimbursement total is made up. */
   protected readonly refunds = computed(() => {
@@ -155,6 +183,12 @@ export class PersonDetailComponent {
 
   constructor() { this.load(); }
 
+  /** ISO date (YYYY-MM-DD) shown as DD/MM/YYYY; other values are shown as stored. */
+  protected formatDate(value: string | null): string {
+    const match = value?.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    return match ? `${match[3]}/${match[2]}/${match[1]}` : (value ?? '');
+  }
+
   protected currency(value: string | number): string { return new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' }).format(Number(value)); }
 
   protected beginEditing(): void {
@@ -175,6 +209,8 @@ export class PersonDetailComponent {
       first_name: this.draft.first_name.trim(), last_name: this.draft.last_name.trim(),
       birth_date: this.emptyToNull(this.draft.birth_date), birth_place: this.emptyToNull(this.draft.birth_place),
       tax_code: this.emptyToNull(this.draft.tax_code), residence_address: this.emptyToNull(this.draft.residence_address),
+      membership_number: this.emptyToNull(this.draft.membership_number), admission_date: this.emptyToNull(this.draft.admission_date),
+      withdrawal_date: this.emptyToNull(this.draft.withdrawal_date),
       email: this.emptyToNull(this.draft.email), phone: this.emptyToNull(this.draft.phone), notes: this.emptyToNull(this.draft.notes),
     };
     this.peopleService.updatePerson(person.id, payload).subscribe({ next: () => { this.editing.set(false); this.finishAndReload(); }, error: (response) => this.fail(response) });
@@ -202,9 +238,24 @@ export class PersonDetailComponent {
 
   protected roleLabel(type: string): string { return this.roleTypes.label(type); }
 
+  protected linkFamily(other: Person): void {
+    this.saving.set(true); this.error.set(null);
+    this.peopleService.linkFamily(this.personId, other.id).subscribe({
+      next: (members) => { this.family.set(members); this.saving.set(false); },
+      error: (response) => this.fail(response),
+    });
+  }
+
+  protected leaveFamily(): void {
+    const person = this.person();
+    if (!person || !window.confirm(`Togliere ${person.first_name} dal nucleo familiare? Le agevolazioni per i fratelli verranno ricalcolate.`)) return;
+    this.saving.set(true); this.error.set(null);
+    this.peopleService.leaveFamily(this.personId).subscribe({ next: () => this.finishAndReload(), error: (response) => this.fail(response) });
+  }
+
   private load(): void {
-    forkJoin({ person: this.peopleService.getPerson(this.personId), roles: this.peopleService.listRoles(this.personId) }).subscribe({
-      next: ({ person, roles }) => { this.person.set(person); this.roles.set(roles); this.draft = this.toDraft(person); this.saving.set(false); },
+    forkJoin({ person: this.peopleService.getPerson(this.personId), roles: this.peopleService.listRoles(this.personId), family: this.peopleService.listFamily(this.personId) }).subscribe({
+      next: ({ person, roles, family }) => { this.person.set(person); this.roles.set(roles); this.family.set(family); this.draft = this.toDraft(person); this.saving.set(false); },
       error: (response) => this.fail(response),
     });
   }
@@ -212,6 +263,6 @@ export class PersonDetailComponent {
   private finishAndReload(): void { this.load(); }
   private fail(response: { error?: ApiError }): void { this.error.set(response.error?.error.message ?? 'Operazione non riuscita.'); this.saving.set(false); }
   private emptyToNull(value: string): string | null { return value.trim() || null; }
-  private emptyDraft() { return { first_name: '', last_name: '', birth_date: '', birth_place: '', tax_code: '', residence_address: '', email: '', phone: '', notes: '' }; }
-  private toDraft(person: PersonDetail) { return { first_name: person.first_name, last_name: person.last_name, birth_date: person.birth_date ?? '', birth_place: person.birth_place ?? '', tax_code: person.tax_code ?? '', residence_address: person.residence_address ?? '', email: person.email ?? '', phone: person.phone ?? '', notes: person.notes ?? '' }; }
+  private emptyDraft() { return { first_name: '', last_name: '', birth_date: '', birth_place: '', tax_code: '', residence_address: '', membership_number: '', admission_date: '', withdrawal_date: '', email: '', phone: '', notes: '' }; }
+  private toDraft(person: PersonDetail) { return { first_name: person.first_name, last_name: person.last_name, birth_date: person.birth_date ?? '', birth_place: person.birth_place ?? '', tax_code: person.tax_code ?? '', residence_address: person.residence_address ?? '', membership_number: person.membership_number ?? '', admission_date: person.admission_date ?? '', withdrawal_date: person.withdrawal_date ?? '', email: person.email ?? '', phone: person.phone ?? '', notes: person.notes ?? '' }; }
 }

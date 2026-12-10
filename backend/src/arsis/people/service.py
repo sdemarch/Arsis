@@ -1,7 +1,9 @@
 """Business operations for people and their roles."""
 
+import re
 from collections.abc import Sequence
 from copy import copy
+from datetime import date, datetime
 from io import BytesIO
 
 from openpyxl import Workbook, load_workbook  # type: ignore[import-untyped]
@@ -12,6 +14,7 @@ from arsis.core.database import transaction
 from arsis.core.errors import (
     ConflictError,
     ImportValidationError,
+    InvalidPersonError,
     InvalidPersonRoleError,
     ResourceNotFoundError,
 )
@@ -32,6 +35,51 @@ _ROLE_STATUSES = {"active", "inactive"}
 _IMPORT_HEADERS = {"first_name", "last_name"}
 _MAX_IMPORT_BYTES = 5 * 1024 * 1024
 
+# Columns of the import file: field, header label, legend text.
+# The template uses the labels; the import also accepts the field names.
+_IMPORT_COLUMNS: tuple[tuple[str, str, str], ...] = (
+    ("first_name", "Nome", "Obbligatorio: nome della persona"),
+    ("last_name", "Cognome", "Obbligatorio: cognome della persona"),
+    ("membership_number", "Numero tessera", "Facoltativo: numero della tessera"),
+    ("admission_date", "Data ammissione", "Facoltativo: data di ammissione"),
+    (
+        "withdrawal_date",
+        "Data recesso/esclusione",
+        "Facoltativo: data di recesso o esclusione, non precedente all'ammissione",
+    ),
+    ("birth_date", "Data di nascita", "Facoltativo: data di nascita"),
+    ("birth_place", "Luogo di nascita", "Facoltativo: luogo di nascita"),
+    ("tax_code", "Codice fiscale", "Facoltativo: codice fiscale"),
+    ("residence_address", "Indirizzo", "Facoltativo: indirizzo di residenza"),
+    ("email", "Email", "Facoltativo: indirizzo email"),
+    ("phone", "Telefono", "Facoltativo: numero di telefono"),
+    ("notes", "Note", "Facoltativo: note libere"),
+    (
+        "roles",
+        "Ruoli",
+        "Facoltativo: uno o più ruoli, separati da virgola o punto e virgola; "
+        "si può usare il nome del ruolo o il valore tecnico",
+    ),
+)
+_COLUMN_LABELS = {field: label for field, label, _help in _IMPORT_COLUMNS}
+_HEADER_ALIASES: dict[str, str] = {
+    **{field: field for field in _COLUMN_LABELS},
+    **{label.casefold(): field for field, label in _COLUMN_LABELS.items()},
+    "tessera": "membership_number",
+    "data di ammissione": "admission_date",
+    "data recesso": "withdrawal_date",
+    "data esclusione": "withdrawal_date",
+    "data recesso / esclusione": "withdrawal_date",
+    "indirizzo di residenza": "residence_address",
+    "e-mail": "email",
+}
+_DATE_HELP = "Date Excel oppure testo nei formati AAAA-MM-GG o GG/MM/AAAA"
+_ITALIAN_DATE = re.compile(r"^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$")
+
+
+class _InvalidCell(ValueError):
+    """A cell whose value cannot be imported; the message names the column."""
+
 
 class PeopleService:
     def __init__(
@@ -48,9 +96,10 @@ class PeopleService:
         *,
         search: str | None = None,
         include_archived: bool = False,
+        role: str | None = None,
     ) -> Sequence[Person]:
         return self._repository.list_people(
-            session, search=search, include_archived=include_archived
+            session, search=search, include_archived=include_archived, role=role
         )
 
     def get_person(self, session: Session, person_id: int) -> Person:
@@ -62,14 +111,14 @@ class PeopleService:
     def create_person(
         self, session: Session, *, data: PersonCreateDTO, actor_id: int, roles: Sequence[str] = ()
     ) -> Person:
+        self._validate_dates(data.admission_date, data.withdrawal_date)
         with transaction(session):
             normalized_roles = self._validate_roles(self._roles.catalogue(session), roles)
             person = self._repository.add_person(
                 session,
-                Person(
-                    **data.model_dump(),
-                    created_by=actor_id,
-                    updated_by=actor_id,
+                self._new_person(
+                    data, actor_id=actor_id,
+                    number=self._repository.next_progressive_number(session),
                 ),
             )
             session.flush()
@@ -99,9 +148,11 @@ class PeopleService:
             raise ImportValidationError("Il file Excel supera la dimensione massima di 5 MB")
         with transaction(session):
             rows = self._parse_excel(content, self._roles.catalogue(session))
-            for data, roles in rows:
+            first_number = self._repository.next_progressive_number(session)
+            for offset, (data, roles) in enumerate(rows):
                 person = self._repository.add_person(
-                    session, Person(**data.model_dump(), created_by=actor_id, updated_by=actor_id)
+                    session,
+                    self._new_person(data, actor_id=actor_id, number=first_number + offset),
                 )
                 session.flush()
                 for role_type in roles:
@@ -124,14 +175,21 @@ class PeopleService:
         workbook = Workbook()
         worksheet = workbook.active
         worksheet.title = "Anagrafiche"
-        headers = [
-            "first_name", "last_name", "birth_date", "birth_place", "tax_code",
-            "residence_address", "email", "phone", "notes", "roles",
-        ]
-        worksheet.append(headers)
-        worksheet.append(["Mario", "Rossi", "", "", "", "", "", "", "", "member, musician"])
+        fields = list(_COLUMN_LABELS)
+        example = {
+            "first_name": "Mario",
+            "last_name": "Rossi",
+            "membership_number": "123",
+            "admission_date": "2024-01-15",
+            "birth_date": "1990-05-03",
+            "birth_place": "Bologna",
+            "residence_address": "Via Roma 1, Bologna",
+            "roles": "Socio, Musicante",
+        }
+        worksheet.append([_COLUMN_LABELS[field] for field in fields])
+        worksheet.append([example.get(field, "") for field in fields])
         worksheet.freeze_panes = "A2"
-        worksheet.auto_filter.ref = "A1:J2"
+        worksheet.auto_filter.ref = worksheet.dimensions
         for cell in worksheet[1]:
             font = copy(cell.font)
             font.bold = True
@@ -142,24 +200,21 @@ class PeopleService:
 
         legend = workbook.create_sheet("Legenda")
         legend.append(["Campo", "Indicazioni"])
-        legend.append(["first_name", "Obbligatorio: nome della persona"])
-        legend.append(["last_name", "Obbligatorio: cognome della persona"])
-        legend.append(["birth_date", "Facoltativo: data nel formato AAAA-MM-GG"])
+        for _field, label, help_text in _IMPORT_COLUMNS:
+            legend.append([label, help_text])
+        legend.append(["Date", _DATE_HELP])
         legend.append(
-            [
-                "roles",
-                "Facoltativo: uno o più ruoli, separati da virgola o punto e virgola; "
-                "si può usare il nome del ruolo o il valore tecnico",
-            ]
+            ["Numero progressivo", "Assegnato automaticamente, insieme alla data di registrazione"]
         )
         legend.append([])
         legend.append(["Ruolo ammesso", "Valore tecnico"])
+        roles_header_row = legend.max_row
         for role in active_roles:
             legend.append([role.name, role.code])
         legend.freeze_panes = "A2"
         legend.column_dimensions["A"].width = 28
-        legend.column_dimensions["B"].width = 70
-        for row_number in (1, 7):
+        legend.column_dimensions["B"].width = 90
+        for row_number in (1, roles_header_row):
             for cell in legend[row_number]:
                 font = copy(cell.font)
                 font.bold = True
@@ -179,7 +234,11 @@ class PeopleService:
     ) -> Person:
         values = data.model_dump(exclude_unset=True)
         with transaction(session):
-            self.get_person(session, person_id)
+            current = self.get_person(session, person_id)
+            self._validate_dates(
+                values.get("admission_date", current.admission_date),
+                values.get("withdrawal_date", current.withdrawal_date),
+            )
             if values:
                 values["updated_by"] = actor_id
                 update_versioned(
@@ -401,6 +460,24 @@ class PeopleService:
             raise InvalidPersonRoleError("La data di fine non può precedere la data di inizio")
 
     @staticmethod
+    def _new_person(data: PersonCreateDTO, *, actor_id: int, number: int) -> Person:
+        """A new person with the system-assigned number and registration date."""
+        return Person(
+            **data.model_dump(exclude={"progressive_number", "registration_date"}),
+            progressive_number=number,
+            registration_date=date.today().isoformat(),
+            created_by=actor_id,
+            updated_by=actor_id,
+        )
+
+    @staticmethod
+    def _validate_dates(admission_date: str | None, withdrawal_date: str | None) -> None:
+        if admission_date and withdrawal_date and withdrawal_date < admission_date:
+            raise InvalidPersonError(
+                "La data di recesso/esclusione non può precedere la data di ammissione"
+            )
+
+    @staticmethod
     def _validate_roles(catalogue: RoleCatalogue, roles: Sequence[str]) -> list[str]:
         """Codes of active roles given by code, name or plural name."""
         normalized: list[str] = []
@@ -424,10 +501,15 @@ class PeopleService:
         if headers is None:
             raise ImportValidationError("Il file Excel non contiene intestazioni")
         normalized_headers = [
-            str(value).strip().casefold() if value is not None else "" for value in headers
+            _HEADER_ALIASES.get(" ".join(str(value).split()).casefold(), "")
+            if value is not None
+            else ""
+            for value in headers
         ]
         if not _IMPORT_HEADERS.issubset(normalized_headers):
-            raise ImportValidationError("Il file deve contenere le colonne first_name e last_name")
+            raise ImportValidationError(
+                "Il file deve contenere le colonne Nome e Cognome (first_name e last_name)"
+            )
         imported: list[tuple[PersonCreateDTO, list[str]]] = []
         for row_number, values_row in enumerate(values, start=2):
             row = {
@@ -444,7 +526,10 @@ class PeopleService:
                 data = PersonCreateDTO(
                     first_name=first_name,
                     last_name=last_name,
-                    birth_date=self._string_cell(row, "birth_date"),
+                    membership_number=self._string_cell(row, "membership_number"),
+                    admission_date=self._date_cell(row, "admission_date"),
+                    withdrawal_date=self._date_cell(row, "withdrawal_date"),
+                    birth_date=self._date_cell(row, "birth_date"),
                     birth_place=self._string_cell(row, "birth_place"),
                     tax_code=self._string_cell(row, "tax_code"),
                     residence_address=self._string_cell(row, "residence_address"),
@@ -452,6 +537,12 @@ class PeopleService:
                     phone=self._string_cell(row, "phone"),
                     notes=self._string_cell(row, "notes"),
                 )
+                self._validate_dates(data.admission_date, data.withdrawal_date)
+            except (_InvalidCell, InvalidPersonError) as exc:
+                message = exc.message if isinstance(exc, InvalidPersonError) else str(exc)
+                raise ImportValidationError(
+                    f"Riga {row_number}: {message}", details={"row": row_number}
+                ) from exc
             except Exception as exc:
                 raise ImportValidationError(
                     "Riga anagrafica non valida", details={"row": row_number}
@@ -476,5 +567,28 @@ class PeopleService:
         value = row.get(field)
         if value is None:
             return None
+        if isinstance(value, float) and value.is_integer():
+            value = int(value)  # a card number typed as a number
         normalized = str(value).strip()
         return normalized or None
+
+    @classmethod
+    def _date_cell(cls, row: dict[str, object | None], field: str) -> str | None:
+        """ISO date from an Excel date cell or a YYYY-MM-DD / DD/MM/YYYY text."""
+        value = row.get(field)
+        if isinstance(value, datetime):
+            return value.date().isoformat()
+        if isinstance(value, date):
+            return value.isoformat()
+        text = cls._string_cell(row, field)
+        if text is None:
+            return None
+        try:
+            if match := _ITALIAN_DATE.match(text):
+                day, month, year = (int(part) for part in match.groups())
+                return date(year, month, day).isoformat()
+            return date.fromisoformat(text).isoformat()
+        except ValueError as exc:
+            raise _InvalidCell(
+                f"data non valida nella colonna {_COLUMN_LABELS[field]} ({text})"
+            ) from exc

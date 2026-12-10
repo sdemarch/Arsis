@@ -28,7 +28,7 @@ né interfaccia:
   musicante con strumento principale e sezioni dedotte (criterio 5).
 - [ ] **Piano rate proposto** del corso (§10.4, criterio 10), confrontato con la
   tariffa annuale.
-- [ ] **Agevolazioni** sull'iscrizione, fisse o percentuali, con prezzo agevolato
+- [x] **Agevolazioni** sull'iscrizione, fisse o percentuali, con prezzo agevolato
   calcolato dal backend (§10.5, criterio 11).
 - [ ] **Riattivazione** dei record archiviati (RF-TR-02, criterio 15): oggi
   l'archiviazione non si annulla dall'interfaccia.

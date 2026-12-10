@@ -231,3 +231,37 @@ def bootstrap_first_responsible(
             user_id=user.id,
         )
         return _to_auth_user(user)
+
+
+def reset_password(session: Session, *, email: str, password: str) -> AuthUser:
+    """Set a new password for an existing user and sign out all of their sessions.
+
+    Meant for local recovery from the command line, when nobody can log in.
+    """
+    if len(password) < 12:
+        raise ValueError("La password deve contenere almeno 12 caratteri")
+    normalized_email = normalize_email(email)
+    now = to_iso8601(utc_now())
+    with transaction(session):
+        user = session.scalar(select(User).where(func.lower(User.email) == normalized_email))
+        if user is None or user.archived_at is not None:
+            raise ValueError(f"Nessun utente attivo con email {normalized_email}")
+        user.password_hash = hash_password(password)
+        user.updated_at = now
+        user.version += 1
+        open_sessions = session.scalars(
+            select(RefreshSession).where(
+                RefreshSession.user_id == user.id, RefreshSession.revoked_at.is_(None)
+            )
+        ).all()
+        for refresh_session in open_sessions:
+            refresh_session.revoked_at = now
+        record_audit_event(
+            session,
+            action="auth.password_reset",
+            entity_type="user",
+            entity_id=user.id,
+            user_id=user.id,
+            details={"revoked_sessions": len(open_sessions)},
+        )
+        return _to_auth_user(user)

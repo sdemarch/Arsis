@@ -23,7 +23,6 @@ REQUIRED_TABLES = {
     "instruments",
     "lesson_attendances",
     "lessons",
-    "members",
     "musicians",
     "people",
     "person_roles",
@@ -51,7 +50,6 @@ SEED_IDENTITIES: dict[str, tuple[str, ...]] = {
     "users": ("email",),
     "people": ("email",),
     "person_roles": ("person_id", "role_type"),
-    "members": ("person_role_id",),
     "musicians": ("person_role_id",),
     "students": ("person_role_id",),
     "teachers": ("person_role_id",),
@@ -192,6 +190,8 @@ def _seed_people(connection: sqlite3.Connection, user_id: int) -> dict[str, int]
                 "last_name": person["last_name"],
                 "email": person["email"],
                 "phone": person["phone"],
+                # Members carry their admission on the person record.
+                "admission_date": "2020-01-01" if "member" in person["roles"] else None,
                 "created_by": user_id,
                 "updated_by": user_id,
             },
@@ -211,19 +211,18 @@ def _seed_people(connection: sqlite3.Connection, user_id: int) -> dict[str, int]
                 },
             )
             subtype_table = {
-                "member": "members",
                 "musician": "musicians",
                 "student": "students",
                 "teacher": "teachers",
-            }[role_type]
+            }.get(role_type)
+            if subtype_table is None:
+                continue
             subtype_values: dict[str, Any] = {
                 "person_role_id": role_id,
                 "created_by": user_id,
                 "updated_by": user_id,
             }
-            if role_type == "member":
-                subtype_values["membership_start_date"] = "2020-01-01"
-            elif role_type == "musician":
+            if role_type == "musician":
                 subtype_values["joined_on"] = "2020-01-01"
             _upsert(connection, subtype_table, subtype_values)
 

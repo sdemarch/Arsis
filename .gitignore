@@ -24,3 +24,6 @@ database/liquibase_libs/
 Thumbs.db
 */uv.lock
 /build/
+
+# Local planning notes
+docs/NEXT_FEATURES.md

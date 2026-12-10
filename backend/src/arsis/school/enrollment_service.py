@@ -1,6 +1,7 @@
 """Business operations for course enrollments."""
 
 from collections.abc import Sequence
+from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
@@ -9,14 +10,26 @@ from arsis.core.database import transaction
 from arsis.core.errors import ConflictError, ResourceNotFoundError
 from arsis.core.time import utc_now_iso
 from arsis.core.versioning import update_versioned
+from arsis.discounts.pricing import EnrollmentPricing, EnrollmentPricingService
+from arsis.discounts.service import InvalidDiscountRuleError
 from arsis.generated.models import Enrollment
 from arsis.generated.schemas import EnrollmentCreateDTO, EnrollmentUpdateDTO
 from arsis.school.enrollment_repository import EnrollmentsRepository
 
 
 class EnrollmentsService:
-    def __init__(self, repository: EnrollmentsRepository | None = None) -> None:
+    def __init__(
+        self,
+        repository: EnrollmentsRepository | None = None,
+        pricing: EnrollmentPricingService | None = None,
+    ) -> None:
         self._repository = repository or EnrollmentsRepository()
+        self._pricing = pricing or EnrollmentPricingService()
+
+    def pricing(
+        self, session: Session, enrollments: Sequence[Enrollment]
+    ) -> dict[int, EnrollmentPricing]:
+        return self._pricing.pricing(session, enrollments)
 
     def list_enrollments(
         self, session: Session, *, search: str | None = None, include_archived: bool = False
@@ -50,6 +63,7 @@ class EnrollmentsService:
                 status=str(values["status"]),
                 ends_on=values["ends_on"],
             )
+            values["annual_fee"] = self._course_fee(session, int(values["course_id"]))
             enrollment = self._repository.add_enrollment(
                 session, Enrollment(**values, created_by=actor_id, updated_by=actor_id)
             )
@@ -60,6 +74,11 @@ class EnrollmentsService:
                 entity_type="enrollment",
                 entity_id=enrollment.id,
                 user_id=actor_id,
+            )
+            # The new enrollment and its siblings' ones may now get a discount.
+            self._pricing.apply_rules(session, enrollment, actor_id=actor_id)
+            self._pricing.refresh_people(
+                session, [enrollment.student_person_id], actor_id=actor_id
             )
         return enrollment
 
@@ -90,6 +109,9 @@ class EnrollmentsService:
                 ends_on=ends_on,
                 exclude_enrollment_id=enrollment_id,
             )
+            previous_student = enrollment.student_person_id
+            if course_id != enrollment.course_id:
+                values["annual_fee"] = self._course_fee(session, course_id)
             if values:
                 values["updated_by"] = actor_id
                 update_versioned(
@@ -110,7 +132,13 @@ class EnrollmentsService:
                 )
             session.flush()
             session.expire_all()
-            return self.get_enrollment(session, enrollment_id)
+            updated = self.get_enrollment(session, enrollment_id)
+            if values:
+                self._pricing.apply_rules(session, updated, actor_id=actor_id)
+                self._pricing.refresh_people(
+                    session, {previous_student, student_person_id}, actor_id=actor_id
+                )
+            return updated
 
     def archive_enrollment(
         self, session: Session, *, enrollment_id: int, expected_version: int, actor_id: int
@@ -138,7 +166,44 @@ class EnrollmentsService:
             )
             session.flush()
             session.expire_all()
-            return self.get_enrollment(session, enrollment_id, include_archived=True)
+            archived = self.get_enrollment(session, enrollment_id, include_archived=True)
+            # Siblings may lose the discount this enrollment granted them.
+            self._pricing.refresh_people(
+                session, [archived.student_person_id], actor_id=actor_id
+            )
+            return archived
+
+    def set_manual_discount(
+        self,
+        session: Session,
+        *,
+        enrollment_id: int,
+        discount_type: str,
+        value: Decimal,
+        reason: str | None,
+        actor_id: int,
+    ) -> Enrollment:
+        if discount_type == "percentage" and value > 100:
+            raise InvalidDiscountRuleError("La percentuale non può superare 100")
+        with transaction(session):
+            enrollment = self.get_enrollment(session, enrollment_id)
+            self._pricing.set_manual(
+                session, enrollment, discount_type=discount_type, value=value,
+                reason=reason, actor_id=actor_id,
+            )
+            return enrollment
+
+    def clear_manual_discount(
+        self, session: Session, *, enrollment_id: int, actor_id: int
+    ) -> Enrollment:
+        with transaction(session):
+            enrollment = self.get_enrollment(session, enrollment_id)
+            self._pricing.clear_manual(session, enrollment, actor_id=actor_id)
+            return enrollment
+
+    def _course_fee(self, session: Session, course_id: int) -> Decimal | None:
+        course = self._repository.get_active_course(session, course_id)
+        return course.annual_fee if course is not None else None
 
     def _validate_relations(
         self,

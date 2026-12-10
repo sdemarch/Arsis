@@ -4,6 +4,7 @@ from typing import Literal
 from pydantic import Field
 
 from arsis.core.api_models import ApiModel, Money
+from arsis.discounts.schemas import EnrollmentDiscountResponse
 
 
 class CourseCreateRequest(ApiModel):
@@ -80,6 +81,10 @@ class EnrollmentUpdateRequest(ApiModel):
 class EnrollmentResponse(EnrollmentCreateRequest):
     id: int
     status: EnrollmentStatus
+    # Fee agreed at enrollment, the discount applied and what is left to pay.
+    annual_fee: Money | None = None
+    discount: EnrollmentDiscountResponse | None = None
+    final_fee: Money | None = None
     created_at: str
     updated_at: str
     archived_at: str | None

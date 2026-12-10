@@ -14,7 +14,10 @@ from arsis.generated.schemas import (
     PersonRoleUpdateDTO,
     PersonUpdateDTO,
 )
+from arsis.people.family_service import FamilyService
 from arsis.people.schemas import (
+    FamilyLinkRequest,
+    FamilyMemberResponse,
     PeopleImportResponse,
     PersonCreateRequest,
     PersonResponse,
@@ -27,6 +30,7 @@ from arsis.people.service import PeopleService
 
 router = APIRouter(prefix="/api/v1/people", tags=["people"])
 _service = PeopleService()
+_family = FamilyService()
 _PERSON_SORT_FIELDS = {"first_name", "last_name", "email", "created_at", "updated_at"}
 
 
@@ -46,13 +50,16 @@ def list_people(
     q: Annotated[str | None, Query(max_length=200)] = None,
     sort: str | None = None,
     include_archived: bool = False,
+    role: Annotated[
+        str | None, Query(max_length=50, description="Solo chi ha il ruolo attivo")
+    ] = None,
 ) -> Page[PersonResponse]:
     sort_spec = parse_sort(
         sort, allowed_fields=_PERSON_SORT_FIELDS, default_field="last_name"
     )
     people = list(
         _service.list_people(
-            session, search=q, include_archived=include_archived
+            session, search=q, include_archived=include_archived, role=role
         )
     )
     people.sort(
@@ -235,3 +242,44 @@ def archive_role(
             actor_id=current_user.id,
         )
     )
+
+
+@router.get(
+    "/{person_id}/family", response_model=list[FamilyMemberResponse], responses=ERROR_RESPONSES
+)
+def list_family(
+    person_id: int,
+    session: Annotated[Session, Depends(get_database_session)],
+    _current_user: CurrentUser,
+) -> list[FamilyMemberResponse]:
+    """The other members of the person's family (siblings)."""
+    return [
+        FamilyMemberResponse.model_validate(member)
+        for member in _family.members(session, person_id)
+    ]
+
+
+@router.post(
+    "/{person_id}/family", response_model=list[FamilyMemberResponse], responses=ERROR_RESPONSES
+)
+def link_family_member(
+    person_id: int,
+    payload: FamilyLinkRequest,
+    session: Annotated[Session, Depends(get_database_session)],
+    current_user: CurrentUser,
+) -> list[FamilyMemberResponse]:
+    """Put another person in the same family, merging families when needed."""
+    _family.link(session, person_id=person_id, other_id=payload.person_id, actor_id=current_user.id)
+    return list_family(person_id, session, current_user)
+
+
+@router.delete(
+    "/{person_id}/family", status_code=status.HTTP_204_NO_CONTENT, responses=ERROR_RESPONSES
+)
+def leave_family(
+    person_id: int,
+    session: Annotated[Session, Depends(get_database_session)],
+    current_user: CurrentUser,
+) -> Response:
+    _family.unlink(session, person_id=person_id, actor_id=current_user.id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

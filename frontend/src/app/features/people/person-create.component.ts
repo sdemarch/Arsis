@@ -17,6 +17,11 @@ import { BackLinkComponent } from '../../shared/ui/back-link.component';
       <form (ngSubmit)="save()">
         <label>Nome <input name="firstName" [(ngModel)]="firstName" required /></label>
         <label>Cognome <input name="lastName" [(ngModel)]="lastName" required /></label>
+        <label>Data di nascita <input name="birthDate" type="date" [(ngModel)]="birthDate" /></label>
+        <label>Luogo di nascita <input name="birthPlace" [(ngModel)]="birthPlace" /></label>
+        <label class="wide">Indirizzo <input name="address" [(ngModel)]="residenceAddress" /></label>
+        <label>Numero tessera <input name="membershipNumber" [(ngModel)]="membershipNumber" maxlength="50" /></label>
+        <label>Data ammissione <input name="admissionDate" type="date" [(ngModel)]="admissionDate" /></label>
         <label>Email <input name="email" type="email" [(ngModel)]="email" /></label>
         <label>Telefono <input name="phone" type="tel" [(ngModel)]="phone" /></label>
         <fieldset class="wide roles"><legend>Ruoli</legend><p>Seleziona uno o più ruoli da assegnare subito.</p>@for (role of roleOptions(); track role.value) { <label><input type="checkbox" [checked]="roles.includes(role.value)" (change)="toggleRole(role.value, $any($event.target).checked)" /> {{ role.label }}</label> }</fieldset>
@@ -42,6 +47,11 @@ export class PersonCreateComponent {
   private readonly router = inject(Router);
   protected firstName = '';
   protected lastName = '';
+  protected birthDate = '';
+  protected birthPlace = '';
+  protected residenceAddress = '';
+  protected membershipNumber = '';
+  protected admissionDate = '';
   protected email = '';
   protected phone = '';
   protected notes = '';
@@ -58,6 +68,11 @@ export class PersonCreateComponent {
     this.peopleService.createPerson({
       first_name: this.firstName,
       last_name: this.lastName,
+      birth_date: this.birthDate || null,
+      birth_place: this.birthPlace.trim() || null,
+      residence_address: this.residenceAddress.trim() || null,
+      membership_number: this.membershipNumber.trim() || null,
+      admission_date: this.admissionDate || null,
       email: this.email || null,
       phone: this.phone || null,
       notes: this.notes || null,

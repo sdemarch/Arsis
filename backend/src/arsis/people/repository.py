@@ -25,12 +25,27 @@ class PeopleRepository:
         *,
         search: str | None = None,
         include_archived: bool = False,
+        role: str | None = None,
     ) -> Sequence[Person]:
         statement: Select[tuple[Person]] = select(Person)
+        if role:
+            # People who currently hold the role (active, not ended).
+            statement = statement.where(
+                select(PersonRole.id)
+                .where(
+                    PersonRole.person_id == Person.id,
+                    PersonRole.role_type == role,
+                    PersonRole.status == "active",
+                    PersonRole.end_date.is_(None),
+                    PersonRole.archived_at.is_(None),
+                )
+                .exists()
+            )
         if not include_archived:
             statement = statement.where(Person.archived_at.is_(None))
-        if search and (query := search.strip()):
-            pattern = f"%{query.casefold()}%"
+        # Every word must match some field, so "Anna Neri" finds Anna Neri.
+        for term in (search or "").casefold().split():
+            pattern = f"%{term}%"
             statement = statement.where(
                 or_(
                     func.lower(Person.first_name).like(pattern),
@@ -43,6 +58,11 @@ class PeopleRepository:
             func.lower(Person.last_name), func.lower(Person.first_name), Person.id
         )
         return session.scalars(statement).all()
+
+    def next_progressive_number(self, session: Session) -> int:
+        """Highest number in use plus one; people are archived, never deleted."""
+        current = session.scalar(select(func.max(Person.progressive_number)))
+        return (current or 0) + 1
 
     def add_person(self, session: Session, person: Person) -> Person:
         session.add(person)
