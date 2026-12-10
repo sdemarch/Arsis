@@ -21,6 +21,10 @@ export interface PersonDetail extends Person {
   readonly birth_place: string | null;
   readonly tax_code: string | null;
   readonly residence_address: string | null;
+  readonly membership_number: string | null;
+  readonly admission_date: string | null;
+  readonly registration_date: string | null;
+  readonly withdrawal_date: string | null;
   readonly notes: string | null;
   readonly version: number;
 }
@@ -28,6 +32,12 @@ export interface PersonDetail extends Person {
 export interface PersonCreate {
   readonly first_name: string;
   readonly last_name: string;
+  readonly birth_date?: string | null;
+  readonly birth_place?: string | null;
+  readonly residence_address?: string | null;
+  readonly membership_number?: string | null;
+  readonly admission_date?: string | null;
+  readonly registration_date?: string | null;
   readonly email?: string | null;
   readonly phone?: string | null;
   readonly notes?: string | null;
@@ -58,6 +68,10 @@ export interface PersonUpdate {
   readonly birth_place?: string | null;
   readonly tax_code?: string | null;
   readonly residence_address?: string | null;
+  readonly membership_number?: string | null;
+  readonly admission_date?: string | null;
+  readonly registration_date?: string | null;
+  readonly withdrawal_date?: string | null;
   readonly email?: string | null;
   readonly phone?: string | null;
   readonly notes?: string | null;

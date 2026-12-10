@@ -75,6 +75,18 @@ class ImportValidationError(DomainError):
         )
 
 
+class InvalidPersonError(DomainError, ValueError):
+    """Registry data that breaks a date rule of the person (422)."""
+
+    def __init__(self, message: str, *, details: Mapping[str, Any] | None = None) -> None:
+        super().__init__(
+            code="INVALID_PERSON",
+            message=message,
+            status_code=422,
+            details=details,
+        )
+
+
 class InvalidPersonRoleError(DomainError, ValueError):
     """A role assignment that breaks the catalogue or date rules (422).
 

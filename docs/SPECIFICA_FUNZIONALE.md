@@ -235,6 +235,10 @@ Campi previsti:
 - luogo di nascita;
 - codice fiscale;
 - indirizzo di residenza;
+- numero tessera;
+- data di ammissione;
+- data di registrazione;
+- data di recesso o esclusione, non precedente alla data di ammissione;
 - email;
 - telefono;
 - foto;
