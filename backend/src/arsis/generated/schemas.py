@@ -7,7 +7,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict
 
-SCHEMA_FINGERPRINT = "a285550e245d8abd"
+SCHEMA_FINGERPRINT = "2c6223388b8e28cd"
 
 
 class GeneratedDTO(BaseModel):
@@ -775,6 +775,7 @@ class PersonCreateDTO(GeneratedDTO):
     admission_date: str | None = None
     withdrawal_date: str | None = None
     registration_date: str | None = None
+    progressive_number: int | None = None
 
 
 class PersonUpdateDTO(GeneratedDTO):
@@ -792,6 +793,7 @@ class PersonUpdateDTO(GeneratedDTO):
     admission_date: str | None = None
     withdrawal_date: str | None = None
     registration_date: str | None = None
+    progressive_number: int | None = None
 
 
 class PersonReadDTO(GeneratedDTO):
@@ -817,6 +819,7 @@ class PersonReadDTO(GeneratedDTO):
     admission_date: str | None
     withdrawal_date: str | None
     registration_date: str | None
+    progressive_number: int | None
 
 
 class PersonRoleCreateDTO(GeneratedDTO):

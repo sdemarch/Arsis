@@ -22,8 +22,6 @@ import { BackLinkComponent } from '../../shared/ui/back-link.component';
         <label class="wide">Indirizzo <input name="address" [(ngModel)]="residenceAddress" /></label>
         <label>Numero tessera <input name="membershipNumber" [(ngModel)]="membershipNumber" maxlength="50" /></label>
         <label>Data ammissione <input name="admissionDate" type="date" [(ngModel)]="admissionDate" /></label>
-        <label>Data registrazione <input name="registrationDate" type="date" [(ngModel)]="registrationDate" /></label>
-        <span></span>
         <label>Email <input name="email" type="email" [(ngModel)]="email" /></label>
         <label>Telefono <input name="phone" type="tel" [(ngModel)]="phone" /></label>
         <fieldset class="wide roles"><legend>Ruoli</legend><p>Seleziona uno o più ruoli da assegnare subito.</p>@for (role of roleOptions(); track role.value) { <label><input type="checkbox" [checked]="roles.includes(role.value)" (change)="toggleRole(role.value, $any($event.target).checked)" /> {{ role.label }}</label> }</fieldset>
@@ -54,7 +52,6 @@ export class PersonCreateComponent {
   protected residenceAddress = '';
   protected membershipNumber = '';
   protected admissionDate = '';
-  protected registrationDate = '';
   protected email = '';
   protected phone = '';
   protected notes = '';
@@ -76,7 +73,6 @@ export class PersonCreateComponent {
       residence_address: this.residenceAddress.trim() || null,
       membership_number: this.membershipNumber.trim() || null,
       admission_date: this.admissionDate || null,
-      registration_date: this.registrationDate || null,
       email: this.email || null,
       phone: this.phone || null,
       notes: this.notes || null,

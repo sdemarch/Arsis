@@ -24,7 +24,6 @@ class PersonCreateRequest(ApiModel):
     membership_number: str | None = Field(default=None, max_length=50)
     admission_date: IsoDate | None = None
     withdrawal_date: IsoDate | None = None
-    registration_date: IsoDate | None = None
     roles: list[str] = Field(default_factory=list)
 
 
@@ -47,11 +46,11 @@ class PersonUpdateRequest(ApiModel):
     membership_number: str | None = Field(default=None, max_length=50)
     admission_date: IsoDate | None = None
     withdrawal_date: IsoDate | None = None
-    registration_date: IsoDate | None = None
 
 
 class PersonResponse(ApiModel):
     id: int
+    progressive_number: int | None
     first_name: str
     last_name: str
     birth_date: str | None

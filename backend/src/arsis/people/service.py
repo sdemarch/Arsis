@@ -35,14 +35,13 @@ _ROLE_STATUSES = {"active", "inactive"}
 _IMPORT_HEADERS = {"first_name", "last_name"}
 _MAX_IMPORT_BYTES = 5 * 1024 * 1024
 
-# Columns of the import file: technical name, Italian label, legend text.
-# The import accepts either the technical name or the label as header.
+# Columns of the import file: field, header label, legend text.
+# The template uses the labels; the import also accepts the field names.
 _IMPORT_COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("first_name", "Nome", "Obbligatorio: nome della persona"),
     ("last_name", "Cognome", "Obbligatorio: cognome della persona"),
     ("membership_number", "Numero tessera", "Facoltativo: numero della tessera"),
     ("admission_date", "Data ammissione", "Facoltativo: data di ammissione"),
-    ("registration_date", "Data registrazione", "Facoltativo: data di registrazione"),
     (
         "withdrawal_date",
         "Data recesso/esclusione",
@@ -62,15 +61,12 @@ _IMPORT_COLUMNS: tuple[tuple[str, str, str], ...] = (
         "si può usare il nome del ruolo o il valore tecnico",
     ),
 )
-_DATE_FIELDS = ("birth_date", "admission_date", "registration_date", "withdrawal_date")
-_TEXT_FIELDS = ("birth_place", "tax_code", "residence_address", "email", "phone", "notes")
 _COLUMN_LABELS = {field: label for field, label, _help in _IMPORT_COLUMNS}
 _HEADER_ALIASES: dict[str, str] = {
     **{field: field for field in _COLUMN_LABELS},
     **{label.casefold(): field for field, label in _COLUMN_LABELS.items()},
     "tessera": "membership_number",
     "data di ammissione": "admission_date",
-    "data di registrazione": "registration_date",
     "data recesso": "withdrawal_date",
     "data esclusione": "withdrawal_date",
     "data recesso / esclusione": "withdrawal_date",
@@ -119,10 +115,9 @@ class PeopleService:
             normalized_roles = self._validate_roles(self._roles.catalogue(session), roles)
             person = self._repository.add_person(
                 session,
-                Person(
-                    **data.model_dump(),
-                    created_by=actor_id,
-                    updated_by=actor_id,
+                self._new_person(
+                    data, actor_id=actor_id,
+                    number=self._repository.next_progressive_number(session),
                 ),
             )
             session.flush()
@@ -152,9 +147,11 @@ class PeopleService:
             raise ImportValidationError("Il file Excel supera la dimensione massima di 5 MB")
         with transaction(session):
             rows = self._parse_excel(content, self._roles.catalogue(session))
-            for data, roles in rows:
+            first_number = self._repository.next_progressive_number(session)
+            for offset, (data, roles) in enumerate(rows):
                 person = self._repository.add_person(
-                    session, Person(**data.model_dump(), created_by=actor_id, updated_by=actor_id)
+                    session,
+                    self._new_person(data, actor_id=actor_id, number=first_number + offset),
                 )
                 session.flush()
                 for role_type in roles:
@@ -177,20 +174,19 @@ class PeopleService:
         workbook = Workbook()
         worksheet = workbook.active
         worksheet.title = "Anagrafiche"
-        headers = list(_COLUMN_LABELS)
+        fields = list(_COLUMN_LABELS)
         example = {
             "first_name": "Mario",
             "last_name": "Rossi",
             "membership_number": "123",
             "admission_date": "2024-01-15",
-            "registration_date": "2024-01-20",
             "birth_date": "1990-05-03",
             "birth_place": "Bologna",
             "residence_address": "Via Roma 1, Bologna",
-            "roles": "member, musician",
+            "roles": "Socio, Musicante",
         }
-        worksheet.append(headers)
-        worksheet.append([example.get(field, "") for field in headers])
+        worksheet.append([_COLUMN_LABELS[field] for field in fields])
+        worksheet.append([example.get(field, "") for field in fields])
         worksheet.freeze_panes = "A2"
         worksheet.auto_filter.ref = worksheet.dimensions
         for cell in worksheet[1]:
@@ -203,10 +199,12 @@ class PeopleService:
 
         legend = workbook.create_sheet("Legenda")
         legend.append(["Campo", "Indicazioni"])
-        for field, label, help_text in _IMPORT_COLUMNS:
-            legend.append([field, f"{label}. {help_text}"])
+        for _field, label, help_text in _IMPORT_COLUMNS:
+            legend.append([label, help_text])
         legend.append(["Date", _DATE_HELP])
-        legend.append(["Intestazioni", "Si possono usare i nomi tecnici o le etichette italiane"])
+        legend.append(
+            ["Numero progressivo", "Assegnato automaticamente, insieme alla data di registrazione"]
+        )
         legend.append([])
         legend.append(["Ruolo ammesso", "Valore tecnico"])
         roles_header_row = legend.max_row
@@ -461,6 +459,17 @@ class PeopleService:
             raise InvalidPersonRoleError("La data di fine non può precedere la data di inizio")
 
     @staticmethod
+    def _new_person(data: PersonCreateDTO, *, actor_id: int, number: int) -> Person:
+        """A new person with the system-assigned number and registration date."""
+        return Person(
+            **data.model_dump(exclude={"progressive_number", "registration_date"}),
+            progressive_number=number,
+            registration_date=date.today().isoformat(),
+            created_by=actor_id,
+            updated_by=actor_id,
+        )
+
+    @staticmethod
     def _validate_dates(admission_date: str | None, withdrawal_date: str | None) -> None:
         if admission_date and withdrawal_date and withdrawal_date < admission_date:
             raise InvalidPersonError(
@@ -517,8 +526,15 @@ class PeopleService:
                     first_name=first_name,
                     last_name=last_name,
                     membership_number=self._string_cell(row, "membership_number"),
-                    **{field: self._date_cell(row, field) for field in _DATE_FIELDS},
-                    **{field: self._string_cell(row, field) for field in _TEXT_FIELDS},
+                    admission_date=self._date_cell(row, "admission_date"),
+                    withdrawal_date=self._date_cell(row, "withdrawal_date"),
+                    birth_date=self._date_cell(row, "birth_date"),
+                    birth_place=self._string_cell(row, "birth_place"),
+                    tax_code=self._string_cell(row, "tax_code"),
+                    residence_address=self._string_cell(row, "residence_address"),
+                    email=self._string_cell(row, "email"),
+                    phone=self._string_cell(row, "phone"),
+                    notes=self._string_cell(row, "notes"),
                 )
                 self._validate_dates(data.admission_date, data.withdrawal_date)
             except (_InvalidCell, InvalidPersonError) as exc:

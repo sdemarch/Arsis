@@ -44,6 +44,11 @@ class PeopleRepository:
         )
         return session.scalars(statement).all()
 
+    def next_progressive_number(self, session: Session) -> int:
+        """Highest number in use plus one; people are archived, never deleted."""
+        current = session.scalar(select(func.max(Person.progressive_number)))
+        return (current or 0) + 1
+
     def add_person(self, session: Session, person: Person) -> Person:
         session.add(person)
         return person

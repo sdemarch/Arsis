@@ -23,7 +23,7 @@ export interface PersonDetail extends Person {
   readonly residence_address: string | null;
   readonly membership_number: string | null;
   readonly admission_date: string | null;
-  readonly registration_date: string | null;
+  readonly progressive_number: number | null;
   readonly withdrawal_date: string | null;
   readonly notes: string | null;
   readonly version: number;
@@ -37,7 +37,6 @@ export interface PersonCreate {
   readonly residence_address?: string | null;
   readonly membership_number?: string | null;
   readonly admission_date?: string | null;
-  readonly registration_date?: string | null;
   readonly email?: string | null;
   readonly phone?: string | null;
   readonly notes?: string | null;
@@ -70,7 +69,6 @@ export interface PersonUpdate {
   readonly residence_address?: string | null;
   readonly membership_number?: string | null;
   readonly admission_date?: string | null;
-  readonly registration_date?: string | null;
   readonly withdrawal_date?: string | null;
   readonly email?: string | null;
   readonly phone?: string | null;

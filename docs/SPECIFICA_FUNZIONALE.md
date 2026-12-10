@@ -237,7 +237,8 @@ Campi previsti:
 - indirizzo di residenza;
 - numero tessera;
 - data di ammissione;
-- data di registrazione;
+- numero progressivo, assegnato automaticamente a ogni nuova persona a partire da 1 e mai riutilizzato;
+- data di registrazione, impostata automaticamente alla data di inserimento;
 - data di recesso o esclusione, non precedente alla data di ammissione;
 - email;
 - telefono;

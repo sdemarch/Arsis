@@ -1,5 +1,5 @@
 from collections.abc import Iterator
-from datetime import datetime
+from datetime import date, datetime
 from io import BytesIO
 
 import pytest
@@ -286,10 +286,13 @@ def test_people_creation_and_excel_import_with_roles(people_app: FastAPI) -> Non
         template_workbook = load_workbook(BytesIO(template.content), read_only=True)
         assert template_workbook.sheetnames == ["Anagrafiche", "Legenda"]
         headers = [cell.value for cell in next(template_workbook["Anagrafiche"].iter_rows())]
+        assert headers[:2] == ["Nome", "Cognome"]
         assert {
-            "membership_number", "admission_date", "birth_place", "birth_date",
-            "residence_address", "withdrawal_date", "registration_date",
+            "Numero tessera", "Data ammissione", "Luogo di nascita", "Data di nascita",
+            "Indirizzo", "Data recesso/esclusione",
         } <= set(headers)
+        assert "Data registrazione" not in headers
+        assert "first_name" not in headers
         legend_rows = [
             tuple(cell.value for cell in row)
             for row in template_workbook["Legenda"].iter_rows()
@@ -309,7 +312,6 @@ def test_people_registry_fields_via_api_and_excel(people_app: FastAPI) -> None:
                 "last_name": "Verdi",
                 "membership_number": "A-12",
                 "admission_date": "2020-03-01",
-                "registration_date": "2020-03-05",
                 "birth_place": "Modena",
             },
         )
@@ -317,7 +319,15 @@ def test_people_registry_fields_via_api_and_excel(people_app: FastAPI) -> None:
         person = created.json()
         assert person["membership_number"] == "A-12"
         assert person["admission_date"] == "2020-03-01"
-        assert person["registration_date"] == "2020-03-05"
+        assert person["registration_date"] == date.today().isoformat()
+        assert person["progressive_number"] == 1
+
+        not_settable = client.post(
+            "/api/v1/people",
+            headers=headers,
+            json={"first_name": "A", "last_name": "B", "registration_date": "2020-03-05"},
+        )
+        assert not_settable.status_code == 422
         assert person["withdrawal_date"] is None
 
         early_withdrawal = client.patch(
@@ -365,7 +375,9 @@ def test_people_registry_fields_via_api_and_excel(people_app: FastAPI) -> None:
         assert detail["birth_date"] == "2001-07-04"
         assert detail["residence_address"] == "Via Emilia 3"
         assert detail["withdrawal_date"] is None
-        assert detail["registration_date"] == "2021-09-02"
+        # A "Data registrazione" column is ignored: the system sets it on insert.
+        assert detail["registration_date"] == date.today().isoformat()
+        assert detail["progressive_number"] == 2
 
         invalid = Workbook()
         invalid.active.append(["first_name", "last_name", "admission_date", "withdrawal_date"])
@@ -800,3 +812,41 @@ def test_catalogues_manage_sections_and_instruments(people_app: FastAPI) -> None
             headers=headers,
         )
         assert section_archived.status_code == 200
+
+
+def test_progressive_number_counts_up_and_skips_failed_imports(people_app: FastAPI) -> None:
+    with TestClient(people_app) as client:
+        headers = _headers(client)
+
+        def create(first_name: str) -> int:
+            response = client.post(
+                "/api/v1/people", headers=headers,
+                json={"first_name": first_name, "last_name": "Test"},
+            )
+            assert response.status_code == 201
+            return int(response.json()["progressive_number"])
+
+        assert [create("Uno"), create("Due")] == [1, 2]
+
+        rejected = Workbook()
+        rejected.active.append(["Nome", "Cognome", "Data ammissione"])
+        rejected.active.append(["Tre", "Test", "2024-01-01"])
+        rejected.active.append(["Rotto", "Test", "non una data"])
+        response = client.post(
+            "/api/v1/people/import", headers=headers, files=_xlsx_upload(rejected)
+        )
+        assert response.status_code == 422
+
+        accepted = Workbook()
+        accepted.active.append(["Nome", "Cognome"])
+        accepted.active.append(["Tre", "Test"])
+        accepted.active.append(["Quattro", "Test"])
+        response = client.post(
+            "/api/v1/people/import", headers=headers, files=_xlsx_upload(accepted)
+        )
+        assert response.status_code == 200
+
+        people = client.get("/api/v1/people?q=test", headers=headers).json()["items"]
+        numbers = {person["first_name"]: person["progressive_number"] for person in people}
+        assert numbers == {"Uno": 1, "Due": 2, "Tre": 3, "Quattro": 4}
+        assert create("Cinque") == 5

@@ -8,7 +8,7 @@ from decimal import Decimal
 from sqlalchemy import Boolean, ForeignKey, Integer, Numeric, Text, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-SCHEMA_FINGERPRINT = "a285550e245d8abd"
+SCHEMA_FINGERPRINT = "2c6223388b8e28cd"
 
 
 class Base(DeclarativeBase):
@@ -425,6 +425,7 @@ class Person(Base):
     admission_date: Mapped[str | None] = mapped_column(Text, primary_key=False, nullable=True)
     withdrawal_date: Mapped[str | None] = mapped_column(Text, primary_key=False, nullable=True)
     registration_date: Mapped[str | None] = mapped_column(Text, primary_key=False, nullable=True)
+    progressive_number: Mapped[int | None] = mapped_column(Integer, primary_key=False, nullable=True)
 
 
 class PersonRole(Base):
