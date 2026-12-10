@@ -8,7 +8,7 @@ from decimal import Decimal
 from sqlalchemy import Boolean, ForeignKey, Integer, Numeric, Text, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-SCHEMA_FINGERPRINT = "a285550e245d8abd"
+SCHEMA_FINGERPRINT = "c32f7adbc3cd7364"
 
 
 class Base(DeclarativeBase):
@@ -234,6 +234,26 @@ class Course(Base):
     version: Mapped[int] = mapped_column(Integer, primary_key=False, nullable=False, server_default=text('1'))
 
 
+class DiscountRule(Base):
+    __tablename__ = "discount_rules"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, nullable=False)
+    name: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False)
+    condition_type: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False)
+    max_age: Mapped[int | None] = mapped_column(Integer, primary_key=False, nullable=True)
+    discount_type: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False)
+    value: Mapped[Decimal] = mapped_column(Numeric(scale=2), primary_key=False, nullable=False)
+    course_id: Mapped[int | None] = mapped_column(Integer, ForeignKey('courses.id', ondelete='RESTRICT'), primary_key=False, nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, primary_key=False, nullable=True)
+    created_at: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False, server_default=text('CURRENT_TIMESTAMP'))
+    created_by: Mapped[int | None] = mapped_column(Integer, ForeignKey('users.id', ondelete='RESTRICT'), primary_key=False, nullable=True)
+    updated_at: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False, server_default=text('CURRENT_TIMESTAMP'))
+    updated_by: Mapped[int | None] = mapped_column(Integer, ForeignKey('users.id', ondelete='RESTRICT'), primary_key=False, nullable=True)
+    archived_at: Mapped[str | None] = mapped_column(Text, primary_key=False, nullable=True)
+    archived_by: Mapped[int | None] = mapped_column(Integer, ForeignKey('users.id', ondelete='RESTRICT'), primary_key=False, nullable=True)
+    version: Mapped[int] = mapped_column(Integer, primary_key=False, nullable=False, server_default=text('1'))
+
+
 class EnrollmentDiscount(Base):
     __tablename__ = "enrollment_discounts"
 
@@ -249,6 +269,8 @@ class EnrollmentDiscount(Base):
     archived_at: Mapped[str | None] = mapped_column(Text, primary_key=False, nullable=True)
     archived_by: Mapped[int | None] = mapped_column(Integer, ForeignKey('users.id', ondelete='RESTRICT'), primary_key=False, nullable=True)
     version: Mapped[int] = mapped_column(Integer, primary_key=False, nullable=False, server_default=text('1'))
+    rule_id: Mapped[int | None] = mapped_column(Integer, ForeignKey('discount_rules.id', ondelete='RESTRICT'), primary_key=False, nullable=True)
+    amount: Mapped[Decimal | None] = mapped_column(Numeric(scale=2), primary_key=False, nullable=True)
 
 
 class Enrollment(Base):
@@ -269,6 +291,15 @@ class Enrollment(Base):
     archived_at: Mapped[str | None] = mapped_column(Text, primary_key=False, nullable=True)
     archived_by: Mapped[int | None] = mapped_column(Integer, ForeignKey('users.id', ondelete='RESTRICT'), primary_key=False, nullable=True)
     version: Mapped[int] = mapped_column(Integer, primary_key=False, nullable=False, server_default=text('1'))
+    annual_fee: Mapped[Decimal | None] = mapped_column(Numeric(scale=2), primary_key=False, nullable=True)
+
+
+class Family(Base):
+    __tablename__ = "families"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, nullable=False)
+    created_at: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False, server_default=text('CURRENT_TIMESTAMP'))
+    created_by: Mapped[int | None] = mapped_column(Integer, ForeignKey('users.id', ondelete='RESTRICT'), primary_key=False, nullable=True)
 
 
 class Instrument(Base):
@@ -425,6 +456,8 @@ class Person(Base):
     admission_date: Mapped[str | None] = mapped_column(Text, primary_key=False, nullable=True)
     withdrawal_date: Mapped[str | None] = mapped_column(Text, primary_key=False, nullable=True)
     registration_date: Mapped[str | None] = mapped_column(Text, primary_key=False, nullable=True)
+    progressive_number: Mapped[int | None] = mapped_column(Integer, primary_key=False, nullable=True)
+    family_id: Mapped[int | None] = mapped_column(Integer, ForeignKey('families.id', ondelete='RESTRICT'), primary_key=False, nullable=True)
 
 
 class PersonRole(Base):
@@ -559,4 +592,4 @@ class User(Base):
     version: Mapped[int] = mapped_column(Integer, primary_key=False, nullable=False, server_default=text('1'))
 
 
-__all__ = ['Base', 'SCHEMA_FINGERPRINT', 'AccountingCategory', 'AccountingMovement', 'AccountingOpeningBalance', 'Activity', 'ActivityParticipant', 'ActivitySeries', 'AppSetting', 'AssociatedContact', 'AuditEvent', 'CourseInstallmentTemplate', 'Course', 'EnrollmentDiscount', 'Enrollment', 'Instrument', 'LessonAttendance', 'Lesson', 'MilestoneAchievement', 'MilestoneReset', 'Milestone', 'MusicianInstrument', 'Musician', 'Person', 'PersonRole', 'Place', 'RefreshSession', 'RoleType', 'Section', 'Student', 'Teacher', 'User']
+__all__ = ['Base', 'SCHEMA_FINGERPRINT', 'AccountingCategory', 'AccountingMovement', 'AccountingOpeningBalance', 'Activity', 'ActivityParticipant', 'ActivitySeries', 'AppSetting', 'AssociatedContact', 'AuditEvent', 'CourseInstallmentTemplate', 'Course', 'DiscountRule', 'EnrollmentDiscount', 'Enrollment', 'Family', 'Instrument', 'LessonAttendance', 'Lesson', 'MilestoneAchievement', 'MilestoneReset', 'Milestone', 'MusicianInstrument', 'Musician', 'Person', 'PersonRole', 'Place', 'RefreshSession', 'RoleType', 'Section', 'Student', 'Teacher', 'User']

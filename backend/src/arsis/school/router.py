@@ -1,5 +1,6 @@
 """HTTP endpoints for music-school courses."""
 
+from decimal import Decimal
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, File, Query, UploadFile, status
@@ -17,6 +18,7 @@ from arsis.core.api_models import (
 )
 from arsis.core.database import get_database_session
 from arsis.core.errors import ImportValidationError
+from arsis.discounts.schemas import EnrollmentDiscountResponse, ManualDiscountRequest
 from arsis.generated.schemas import (
     CourseCreateDTO,
     CourseUpdateDTO,
@@ -58,8 +60,33 @@ def _response(course: Any) -> CourseResponse:
     return CourseResponse.model_validate(course)
 
 
-def _enrollment_response(enrollment: Any) -> EnrollmentResponse:
-    return EnrollmentResponse.model_validate(enrollment)
+def _enrollment_responses(session: Session, enrollments: list[Any]) -> list[EnrollmentResponse]:
+    pricing = _enrollments_service.pricing(session, enrollments)
+    responses = []
+    for enrollment in enrollments:
+        price = pricing[enrollment.id]
+        discount = price.discount
+        responses.append(
+            EnrollmentResponse.model_validate(enrollment).model_copy(
+                update={
+                    "final_fee": price.final_fee,
+                    "discount": None if discount is None else EnrollmentDiscountResponse(
+                        manual=discount.rule_id is None,
+                        rule_id=discount.rule_id,
+                        rule_name=price.rule_name,
+                        discount_type="percentage" if discount.type == "percentage" else "fixed",
+                        value=discount.value,
+                        amount=discount.amount or Decimal(0),
+                        reason=discount.reason,
+                    ),
+                }
+            )
+        )
+    return responses
+
+
+def _enrollment_response(session: Session, enrollment: Any) -> EnrollmentResponse:
+    return _enrollment_responses(session, [enrollment])[0]
 
 
 def _lesson_response(lesson: Any) -> LessonResponse:
@@ -172,12 +199,9 @@ def list_enrollments(
         _enrollments_service.list_enrollments(session, search=q, include_archived=include_archived)
     )
     return build_page(
-        [
-            _enrollment_response(enrollment)
-            for enrollment in enrollments[
-                pagination.offset : pagination.offset + pagination.page_size
-            ]
-        ],
+        _enrollment_responses(
+            session, enrollments[pagination.offset : pagination.offset + pagination.page_size]
+        ),
         total_items=len(enrollments),
         params=pagination,
     )
@@ -195,6 +219,7 @@ def create_enrollment(
     current_user: CurrentUser,
 ) -> EnrollmentResponse:
     return _enrollment_response(
+        session,
         _enrollments_service.create_enrollment(
             session, data=EnrollmentCreateDTO(**payload.model_dump()), actor_id=current_user.id
         )
@@ -209,7 +234,9 @@ def get_enrollment(
     session: Annotated[Session, Depends(get_database_session)],
     _current_user: CurrentUser,
 ) -> EnrollmentResponse:
-    return _enrollment_response(_enrollments_service.get_enrollment(session, enrollment_id))
+    return _enrollment_response(
+        session, _enrollments_service.get_enrollment(session, enrollment_id)
+    )
 
 
 @enrollments_router.patch(
@@ -223,6 +250,7 @@ def update_enrollment(
 ) -> EnrollmentResponse:
     values = payload.model_dump(exclude={"version"}, exclude_unset=True)
     return _enrollment_response(
+        session,
         _enrollments_service.update_enrollment(
             session,
             enrollment_id=enrollment_id,
@@ -243,12 +271,53 @@ def archive_enrollment(
     current_user: CurrentUser,
 ) -> EnrollmentResponse:
     return _enrollment_response(
+        session,
         _enrollments_service.archive_enrollment(
             session,
             enrollment_id=enrollment_id,
             expected_version=version,
             actor_id=current_user.id,
-        )
+        ),
+    )
+
+
+@enrollments_router.put(
+    "/{enrollment_id}/discount", response_model=EnrollmentResponse, responses=ERROR_RESPONSES
+)
+def set_manual_discount(
+    enrollment_id: int,
+    payload: ManualDiscountRequest,
+    session: Annotated[Session, Depends(get_database_session)],
+    current_user: CurrentUser,
+) -> EnrollmentResponse:
+    """Set a manual discount that the rules will not change (value 0 = no discount)."""
+    return _enrollment_response(
+        session,
+        _enrollments_service.set_manual_discount(
+            session,
+            enrollment_id=enrollment_id,
+            discount_type=payload.discount_type,
+            value=payload.value,
+            reason=payload.reason,
+            actor_id=current_user.id,
+        ),
+    )
+
+
+@enrollments_router.delete(
+    "/{enrollment_id}/discount", response_model=EnrollmentResponse, responses=ERROR_RESPONSES
+)
+def clear_manual_discount(
+    enrollment_id: int,
+    session: Annotated[Session, Depends(get_database_session)],
+    current_user: CurrentUser,
+) -> EnrollmentResponse:
+    """Drop the manual discount and apply the rules again."""
+    return _enrollment_response(
+        session,
+        _enrollments_service.clear_manual_discount(
+            session, enrollment_id=enrollment_id, actor_id=current_user.id
+        ),
     )
 
 

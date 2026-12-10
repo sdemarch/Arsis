@@ -47,3 +47,9 @@ databaseChangeLog:
   - include:
       file: changes/0016-drop-members.sql
       relativeToChangelogFile: true
+  - include:
+      file: changes/0017-people-progressive-number.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/0018-discount-rules-and-families.sql
+      relativeToChangelogFile: true

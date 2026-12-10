@@ -19,6 +19,7 @@ from arsis.core.maintenance import MaintenanceMiddleware
 from arsis.core.request_context import RequestIdMiddleware
 from arsis.core.spa_static import SpaStaticFiles
 from arsis.dashboard.router import router as dashboard_router
+from arsis.discounts.router import router as discount_rules_router
 from arsis.health.router import router as health_router
 from arsis.maintenance.router import router as maintenance_router
 from arsis.milestones.router import router as milestones_router
@@ -90,6 +91,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(milestones_router)
     application.include_router(school_router)
     application.include_router(enrollments_router)
+    application.include_router(discount_rules_router)
     application.include_router(lessons_router)
     application.include_router(settings_router)
     application.include_router(accounting_router)
