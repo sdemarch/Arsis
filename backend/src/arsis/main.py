@@ -7,6 +7,7 @@ from fastapi.routing import APIRoute
 
 from arsis.accounting.router import router as accounting_router
 from arsis.activities.router import router as activities_router
+from arsis.activity_roles.router import router as activity_roles_router
 from arsis.auth.dependencies import get_current_user
 from arsis.auth.router import router as auth_router
 from arsis.catalogues.router import instruments_router, sections_router
@@ -85,6 +86,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(sections_router)
     application.include_router(instruments_router)
     application.include_router(activities_router)
+    application.include_router(activity_roles_router)
     application.include_router(people_router)
     application.include_router(roles_router)
     application.include_router(places_router)

@@ -808,6 +808,7 @@ erDiagram
 | RB-20 | Per ogni persona e obiettivo i traguardi aperti sono sempre floor(progresso / soglia): quando il progresso copre una soglia in più si registra un traguardo con la data del momento; quando ne copre meno si revocano i più recenti. L’azzeramento chiude il traguardo aperto più vecchio. |
 | RB-21 | Il ruolo assegnato a una persona o richiesto da una categoria contabile deve esistere nel catalogo dei ruoli ed essere attivo. I ruoli predefiniti non si archiviano; un ruolo personalizzato si archivia solo se nessuno lo ricopre e nessuna categoria contabile attiva lo richiede. Il codice di un ruolo non cambia mai. |
 | RB-22 | Le date di una serie sono quelle prodotte dalla regola tra la prima data e la data di fine incluse, calcolate sul calendario locale; ogni ricorrenza è un’attività indipendente. Interrompere una serie non archivia mai un’attività con presenze registrate. |
+| RB-23 | In un’attività ogni ruolo speciale (es. Maestro, Capobanda) è ricoperto al più da una persona del registro presenze; si assegnano solo ruoli attivi. La maggiorazione del ruolo spetta solo ai presenti: in percentuale si calcola sulla quota di presenza del tipo di attività (non su carburante e pedaggi), in importo fisso si aggiunge; più ruoli si sommano. Come gli altri rimborsi è fissata al salvataggio di presenze o ruoli. |
 
 ## 16. Requisiti non funzionali
 

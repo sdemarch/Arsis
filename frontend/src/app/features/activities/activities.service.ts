@@ -14,7 +14,7 @@ export interface Activity {
   readonly notes: string | null; readonly archived_at: string | null; readonly version: number;
   readonly participant_count: number; readonly present_count: number; readonly absent_count: number;
   readonly reimbursement_flat: string; readonly reimbursement_mileage: string;
-  readonly reimbursement_highway: string; readonly reimbursement_total: string;
+  readonly reimbursement_highway: string; readonly reimbursement_role_bonus: string; readonly reimbursement_total: string;
   readonly driver_count: number; readonly passenger_count: number;
   readonly series_id: number | null; readonly series: ActivitySeriesSummary | null;
 }
@@ -52,9 +52,26 @@ export interface Participant {
   readonly refund_bonus_pct: number | null;
   readonly refund_mileage_amount: string;
   readonly refund_highway_amount: string;
+  readonly refund_role_bonus_amount: string;
   readonly refund_total: string;
+  /** Special roles held in the activity. */
+  readonly roles: string[];
   readonly version: number;
 }
+/** A special role of the activity and who holds it. */
+export interface ActivityRoleSlot {
+  readonly role_id: number;
+  readonly name: string;
+  readonly description: string | null;
+  readonly bonus_type: 'fixed' | 'percentage' | null;
+  readonly bonus_value: string | null;
+  readonly archived: boolean;
+  readonly person_id: number | null;
+  readonly person_name: string | null;
+  /** Proposed in the register when nobody holds the role yet. */
+  readonly default_person_id: number | null;
+}
+export interface RoleAssignmentWrite { readonly role_id: number; readonly person_id: number | null; }
 export interface AttendanceWrite {
   readonly person_id: number;
   readonly attendance: Attendance | null;
@@ -74,7 +91,9 @@ export interface Participation {
   readonly reimbursement_flat: string;
   readonly reimbursement_mileage: string;
   readonly reimbursement_highway: string;
+  readonly reimbursement_role_bonus: string;
   readonly reimbursement_amount: string;
+  readonly roles: string[];
 }
 export interface RefundSummaryRow {
   readonly person_id: number;
@@ -113,7 +132,9 @@ export class ActivitiesService {
   endSeries(id: number): Observable<SeriesBulkResult> { return this.http.post<SeriesBulkResult>(`${API_URL}/activities/${id}/end-series`, {}); }
 
   participants(id: number): Observable<Participant[]> { return this.http.get<Participant[]>(`${API_URL}/activities/${id}/participants`); }
-  saveAttendance(id: number, rows: AttendanceWrite[]): Observable<Participant[]> { return this.http.put<Participant[]>(`${API_URL}/activities/${id}/attendances`, { rows }); }
+  /** Attendance and special roles are saved together; roles not listed stay as they are. */
+  saveAttendance(id: number, rows: AttendanceWrite[], roles: RoleAssignmentWrite[] = []): Observable<Participant[]> { return this.http.put<Participant[]>(`${API_URL}/activities/${id}/attendances`, { rows, roles }); }
+  roleSlots(id: number): Observable<ActivityRoleSlot[]> { return this.http.get<ActivityRoleSlot[]>(`${API_URL}/activities/${id}/roles`); }
   participations(personId: number): Observable<Participation[]> { return this.http.get<Participation[]>(`${API_URL}/activities/participations`, { params: new HttpParams().set('person_id', personId) }); }
   refundSummary(): Observable<RefundSummaryRow[]> { return this.http.get<RefundSummaryRow[]>(`${API_URL}/activities/refund-summary`); }
 }

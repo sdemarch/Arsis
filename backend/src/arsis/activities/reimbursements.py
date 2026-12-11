@@ -4,12 +4,13 @@ Amounts are computed once, when attendance or driver data is recorded, and store
 participant row: later changes to the rules or to a place apply only from then on.
 """
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from typing import cast
 
 from arsis.activities.schemas import ActivityType
-from arsis.generated.models import Activity, ActivityParticipant, Place
+from arsis.generated.models import Activity, ActivityParticipant, ActivityRole, Place
 from arsis.settings.schemas import RefundRulesResponse
 
 _CENT = Decimal("0.01")
@@ -27,6 +28,35 @@ class MileageQuote:
     bonus_pct: int
     mileage_amount: Decimal
     highway_amount: Decimal
+
+
+def role_bonus(flat_amount: Decimal | None, roles: Iterable[ActivityRole]) -> Decimal | None:
+    """Bonus due for the roles held: a percentage of the flat amount, or a fixed sum each.
+
+    None when no held role carries a bonus, so rows without roles stay as before.
+    """
+    total: Decimal | None = None
+    for role in roles:
+        if role.bonus_type is None or role.bonus_value is None:
+            continue
+        value = Decimal(role.bonus_value)
+        amount = money(flat_amount) * value / 100 if role.bonus_type == "percentage" else value
+        total = (total or ZERO) + amount
+    return None if total is None else money(total)
+
+
+def apply_role_bonus(participant: ActivityParticipant, roles: Iterable[ActivityRole]) -> bool:
+    """Re-snapshot only the role bonus on the recorded flat amount; True when it changed."""
+    bonus = (
+        role_bonus(participant.refund_flat_amount, roles)
+        if participant.attendance == "present"
+        else None
+    )
+    current = participant.refund_role_bonus_amount
+    if (None if current is None else money(current)) == bonus:
+        return False
+    participant.refund_role_bonus_amount = bonus
+    return True
 
 
 class ReimbursementCalculator:
@@ -53,16 +83,22 @@ class ReimbursementCalculator:
         )
 
     def apply(
-        self, participant: ActivityParticipant, activity: Activity, place: Place | None
+        self,
+        participant: ActivityParticipant,
+        activity: Activity,
+        place: Place | None,
+        roles: Iterable[ActivityRole] = (),
     ) -> None:
         """Store on the participant the amounts due under the current rules."""
         if participant.attendance != "present":
             participant.is_driver = False
             participant.passenger_count = None
             participant.refund_flat_amount = None
+            participant.refund_role_bonus_amount = None
             _clear_mileage(participant)
             return
         participant.refund_flat_amount = self.flat_amount(cast(ActivityType, activity.type))
+        participant.refund_role_bonus_amount = role_bonus(participant.refund_flat_amount, roles)
         if not participant.is_driver or place is None or not self.mileage_applies(activity, place):
             _clear_mileage(participant)
             return
@@ -87,10 +123,11 @@ class ReimbursementBreakdown:
     flat: Decimal = ZERO
     mileage: Decimal = ZERO
     highway: Decimal = ZERO
+    role_bonus: Decimal = ZERO
 
     @property
     def total(self) -> Decimal:
-        return money(self.flat + self.mileage + self.highway)
+        return money(self.flat + self.mileage + self.highway + self.role_bonus)
 
     @classmethod
     def of(cls, participant: ActivityParticipant) -> ReimbursementBreakdown:
@@ -100,6 +137,7 @@ class ReimbursementBreakdown:
             flat=money(participant.refund_flat_amount),
             mileage=money(participant.refund_mileage_amount),
             highway=money(participant.refund_highway_amount),
+            role_bonus=money(participant.refund_role_bonus_amount),
         )
 
     def __add__(self, other: ReimbursementBreakdown) -> ReimbursementBreakdown:
@@ -107,4 +145,5 @@ class ReimbursementBreakdown:
             flat=self.flat + other.flat,
             mileage=self.mileage + other.mileage,
             highway=self.highway + other.highway,
+            role_bonus=self.role_bonus + other.role_bonus,
         )
