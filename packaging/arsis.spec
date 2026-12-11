@@ -21,8 +21,11 @@ analysis = Analysis(  # noqa: F821
         (str(ROOT / "database" / "changelog"), "database/changelog"),
         (str(ROOT / "build" / "version.txt"), "."),
     ],
-    # uvicorn picks its loop, protocol and lifespan implementations at runtime.
-    hiddenimports=collect_submodules("uvicorn") + collect_submodules("arsis"),
+    # uvicorn picks its loop, protocol and lifespan implementations at runtime;
+    # ReportLab imports its font metrics and encodings (_fontdata_*) by name.
+    hiddenimports=collect_submodules("uvicorn")
+    + collect_submodules("arsis")
+    + collect_submodules("reportlab.pdfbase"),
     excludes=["tkinter", "pytest", "mypy", "ruff"],
     noarchive=False,
 )

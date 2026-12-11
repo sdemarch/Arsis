@@ -593,6 +593,8 @@ I movimenti si possono modificare ed eliminare. L’eliminazione chiede conferma
 
 Per ogni esercizio il responsabile inserisce il saldo iniziale di Banca e di Cassa. La vista **Bilancio** mostra per ciascun conto saldo iniziale, entrate, uscite e saldo finale, il totale disponibile e i totali di entrate e uscite per categoria.
 
+Dalla vista Bilancio l’esercizio si esporta in PDF in due forme: il **bilancio completo** (riepilogo dei conti, entrate e uscite per categoria con la quota percentuale, andamento mensile e prima nota di tutti i movimenti in ordine di data con il saldo complessivo progressivo) e il **riepilogo** in una sola pagina (cifre principali, conti, categorie principali raggruppando le altre, andamento mensile). I documenti riportano il nome dell’organizzazione, sono generati con i dati del momento e non modificano la contabilità.
+
 ### RF-CO-04 — Fuori perimetro
 
 Restano da definire con un’intervista dedicata (sezione 18): generazione delle rate, scadenze e insoluti, ricevute, compensi calcolati degli insegnanti e report di rendicontazione. Il piano rate dei corsi e le agevolazioni restano dati organizzativi e non producono movimenti.
