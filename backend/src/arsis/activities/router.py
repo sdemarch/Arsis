@@ -11,6 +11,7 @@ from arsis.activities.schemas import (
     ActivityCreateRequest,
     ActivityPlaceSummary,
     ActivityResponse,
+    ActivityRoleSlotResponse,
     ActivitySeriesCreateRequest,
     ActivitySeriesResponse,
     ActivitySeriesSummary,
@@ -78,6 +79,7 @@ def _response(
             "reimbursement_flat": breakdown.flat,
             "reimbursement_mileage": breakdown.mileage,
             "reimbursement_highway": breakdown.highway,
+            "reimbursement_role_bonus": breakdown.role_bonus,
             "reimbursement_total": breakdown.total,
             "driver_count": totals["driver_count"],
             "passenger_count": totals["passenger_count"],
@@ -378,9 +380,27 @@ def save_attendances(
             (row.person_id, row.attendance, row.is_driver, row.passenger_count)
             for row in payload.rows
         ],
+        roles=[(item.role_id, item.person_id) for item in payload.roles],
         actor_id=current_user.id,
     )
     return [
         ParticipantResponse.model_validate(row)
         for row in _participants.list_participants(session, activity_id=activity_id)
+    ]
+
+
+@router.get(
+    "/{activity_id}/roles",
+    response_model=list[ActivityRoleSlotResponse],
+    responses=ERROR_RESPONSES,
+)
+def list_role_slots(
+    activity_id: int,
+    session: Annotated[Session, Depends(get_database_session)],
+    _current_user: CurrentUser,
+) -> list[ActivityRoleSlotResponse]:
+    """Special roles of the activity and who holds them; assigned through /attendances."""
+    return [
+        ActivityRoleSlotResponse.model_validate(slot)
+        for slot in _participants.role_slots(session, activity_id=activity_id)
     ]

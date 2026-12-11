@@ -7,7 +7,7 @@ import { ActivitiesService, RefundSummaryRow } from './activities.service';
   selector: 'arsis-activity-refunds-page',
   imports: [RouterLink],
   template: `
-    <p class="note">Importi registrati con le presenze: quota per tipologia di attività e rimborso chilometrico agli autisti. Il riepilogo è informativo e non genera movimenti nella prima nota.</p>
+    <p class="note">Importi registrati con le presenze: quota per tipologia di attività (maggiorazioni dei ruoli speciali comprese) e rimborso chilometrico agli autisti. Il riepilogo è informativo e non genera movimenti nella prima nota.</p>
     <div class="table-shell card"><table><thead><tr><th>Socio</th><th>Prove</th><th>Concerti</th><th>Processioni</th><th>Km guidati</th><th>Carburante</th><th>Pedaggi</th><th>Totale</th></tr></thead><tbody>
       @for (row of rows(); track row.person_id) { <tr><td><a [routerLink]="['/people', row.person_id]">{{ row.person_name }}</a></td><td>{{ currency(row.rehearsal) }}</td><td>{{ currency(row.concert) }}</td><td>{{ currency(row.event) }}</td><td>{{ row.distance_km || '—' }}</td><td>{{ currency(row.mileage) }}</td><td>{{ currency(row.highway) }}</td><td><strong>{{ currency(row.total) }}</strong></td></tr> }
       @empty { <tr><td colspan="8" class="empty">Nessun rimborso maturato: registra almeno una presenza.</td></tr> }

@@ -7,7 +7,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict
 
-SCHEMA_FINGERPRINT = "c32f7adbc3cd7364"
+SCHEMA_FINGERPRINT = "1a27f978e352d7e9"
 
 
 class GeneratedDTO(BaseModel):
@@ -189,6 +189,7 @@ class ActivityParticipantCreateDTO(GeneratedDTO):
     refund_bonus_pct: int | None = None
     refund_mileage_amount: Decimal | None = None
     refund_highway_amount: Decimal | None = None
+    refund_role_bonus_amount: Decimal | None = None
 
 
 class ActivityParticipantUpdateDTO(GeneratedDTO):
@@ -206,6 +207,7 @@ class ActivityParticipantUpdateDTO(GeneratedDTO):
     refund_bonus_pct: int | None = None
     refund_mileage_amount: Decimal | None = None
     refund_highway_amount: Decimal | None = None
+    refund_role_bonus_amount: Decimal | None = None
 
 
 class ActivityParticipantReadDTO(GeneratedDTO):
@@ -231,6 +233,65 @@ class ActivityParticipantReadDTO(GeneratedDTO):
     refund_bonus_pct: int | None
     refund_mileage_amount: Decimal | None
     refund_highway_amount: Decimal | None
+    refund_role_bonus_amount: Decimal | None
+
+
+class ActivityRoleAssignmentCreateDTO(GeneratedDTO):
+    activity_id: int
+    role_id: int
+    person_id: int
+
+
+class ActivityRoleAssignmentUpdateDTO(GeneratedDTO):
+    activity_id: int | None = None
+    role_id: int | None = None
+    person_id: int | None = None
+
+
+class ActivityRoleAssignmentReadDTO(GeneratedDTO):
+    id: int
+    activity_id: int
+    role_id: int
+    person_id: int
+    created_at: str
+    created_by: int | None
+    updated_at: str
+    updated_by: int | None
+
+
+class ActivityRoleCreateDTO(GeneratedDTO):
+    name: str
+    description: str | None = None
+    bonus_type: str | None = None
+    bonus_value: Decimal | None = None
+    display_order: int | None = None
+    default_person_id: int | None = None
+
+
+class ActivityRoleUpdateDTO(GeneratedDTO):
+    name: str | None = None
+    description: str | None = None
+    bonus_type: str | None = None
+    bonus_value: Decimal | None = None
+    display_order: int | None = None
+    default_person_id: int | None = None
+
+
+class ActivityRoleReadDTO(GeneratedDTO):
+    id: int
+    name: str
+    description: str | None
+    bonus_type: str | None
+    bonus_value: Decimal | None
+    display_order: int
+    created_at: str
+    created_by: int | None
+    updated_at: str
+    updated_by: int | None
+    archived_at: str | None
+    archived_by: int | None
+    version: int
+    default_person_id: int | None
 
 
 class ActivitySeriesCreateDTO(GeneratedDTO):
@@ -1118,4 +1179,4 @@ class UserReadDTO(GeneratedDTO):
     version: int
 
 
-__all__ = ['GeneratedDTO', 'SCHEMA_FINGERPRINT', 'AccountingCategoryCreateDTO', 'AccountingCategoryUpdateDTO', 'AccountingCategoryReadDTO', 'AccountingMovementCreateDTO', 'AccountingMovementUpdateDTO', 'AccountingMovementReadDTO', 'AccountingOpeningBalanceCreateDTO', 'AccountingOpeningBalanceUpdateDTO', 'AccountingOpeningBalanceReadDTO', 'ActivityCreateDTO', 'ActivityUpdateDTO', 'ActivityReadDTO', 'ActivityParticipantCreateDTO', 'ActivityParticipantUpdateDTO', 'ActivityParticipantReadDTO', 'ActivitySeriesCreateDTO', 'ActivitySeriesUpdateDTO', 'ActivitySeriesReadDTO', 'AppSettingCreateDTO', 'AppSettingUpdateDTO', 'AppSettingReadDTO', 'AssociatedContactCreateDTO', 'AssociatedContactUpdateDTO', 'AssociatedContactReadDTO', 'AuditEventCreateDTO', 'AuditEventUpdateDTO', 'AuditEventReadDTO', 'CourseInstallmentTemplateCreateDTO', 'CourseInstallmentTemplateUpdateDTO', 'CourseInstallmentTemplateReadDTO', 'CourseCreateDTO', 'CourseUpdateDTO', 'CourseReadDTO', 'DiscountRuleCreateDTO', 'DiscountRuleUpdateDTO', 'DiscountRuleReadDTO', 'EnrollmentDiscountCreateDTO', 'EnrollmentDiscountUpdateDTO', 'EnrollmentDiscountReadDTO', 'EnrollmentCreateDTO', 'EnrollmentUpdateDTO', 'EnrollmentReadDTO', 'FamilyCreateDTO', 'FamilyUpdateDTO', 'FamilyReadDTO', 'InstrumentCreateDTO', 'InstrumentUpdateDTO', 'InstrumentReadDTO', 'LessonAttendanceCreateDTO', 'LessonAttendanceUpdateDTO', 'LessonAttendanceReadDTO', 'LessonCreateDTO', 'LessonUpdateDTO', 'LessonReadDTO', 'MilestoneAchievementCreateDTO', 'MilestoneAchievementUpdateDTO', 'MilestoneAchievementReadDTO', 'MilestoneResetCreateDTO', 'MilestoneResetUpdateDTO', 'MilestoneResetReadDTO', 'MilestoneCreateDTO', 'MilestoneUpdateDTO', 'MilestoneReadDTO', 'MusicianInstrumentCreateDTO', 'MusicianInstrumentUpdateDTO', 'MusicianInstrumentReadDTO', 'MusicianCreateDTO', 'MusicianUpdateDTO', 'MusicianReadDTO', 'PersonCreateDTO', 'PersonUpdateDTO', 'PersonReadDTO', 'PersonRoleCreateDTO', 'PersonRoleUpdateDTO', 'PersonRoleReadDTO', 'PlaceCreateDTO', 'PlaceUpdateDTO', 'PlaceReadDTO', 'RefreshSessionCreateDTO', 'RefreshSessionUpdateDTO', 'RefreshSessionReadDTO', 'RoleTypeCreateDTO', 'RoleTypeUpdateDTO', 'RoleTypeReadDTO', 'SectionCreateDTO', 'SectionUpdateDTO', 'SectionReadDTO', 'StudentCreateDTO', 'StudentUpdateDTO', 'StudentReadDTO', 'TeacherCreateDTO', 'TeacherUpdateDTO', 'TeacherReadDTO', 'UserCreateDTO', 'UserUpdateDTO', 'UserReadDTO']
+__all__ = ['GeneratedDTO', 'SCHEMA_FINGERPRINT', 'AccountingCategoryCreateDTO', 'AccountingCategoryUpdateDTO', 'AccountingCategoryReadDTO', 'AccountingMovementCreateDTO', 'AccountingMovementUpdateDTO', 'AccountingMovementReadDTO', 'AccountingOpeningBalanceCreateDTO', 'AccountingOpeningBalanceUpdateDTO', 'AccountingOpeningBalanceReadDTO', 'ActivityCreateDTO', 'ActivityUpdateDTO', 'ActivityReadDTO', 'ActivityParticipantCreateDTO', 'ActivityParticipantUpdateDTO', 'ActivityParticipantReadDTO', 'ActivityRoleAssignmentCreateDTO', 'ActivityRoleAssignmentUpdateDTO', 'ActivityRoleAssignmentReadDTO', 'ActivityRoleCreateDTO', 'ActivityRoleUpdateDTO', 'ActivityRoleReadDTO', 'ActivitySeriesCreateDTO', 'ActivitySeriesUpdateDTO', 'ActivitySeriesReadDTO', 'AppSettingCreateDTO', 'AppSettingUpdateDTO', 'AppSettingReadDTO', 'AssociatedContactCreateDTO', 'AssociatedContactUpdateDTO', 'AssociatedContactReadDTO', 'AuditEventCreateDTO', 'AuditEventUpdateDTO', 'AuditEventReadDTO', 'CourseInstallmentTemplateCreateDTO', 'CourseInstallmentTemplateUpdateDTO', 'CourseInstallmentTemplateReadDTO', 'CourseCreateDTO', 'CourseUpdateDTO', 'CourseReadDTO', 'DiscountRuleCreateDTO', 'DiscountRuleUpdateDTO', 'DiscountRuleReadDTO', 'EnrollmentDiscountCreateDTO', 'EnrollmentDiscountUpdateDTO', 'EnrollmentDiscountReadDTO', 'EnrollmentCreateDTO', 'EnrollmentUpdateDTO', 'EnrollmentReadDTO', 'FamilyCreateDTO', 'FamilyUpdateDTO', 'FamilyReadDTO', 'InstrumentCreateDTO', 'InstrumentUpdateDTO', 'InstrumentReadDTO', 'LessonAttendanceCreateDTO', 'LessonAttendanceUpdateDTO', 'LessonAttendanceReadDTO', 'LessonCreateDTO', 'LessonUpdateDTO', 'LessonReadDTO', 'MilestoneAchievementCreateDTO', 'MilestoneAchievementUpdateDTO', 'MilestoneAchievementReadDTO', 'MilestoneResetCreateDTO', 'MilestoneResetUpdateDTO', 'MilestoneResetReadDTO', 'MilestoneCreateDTO', 'MilestoneUpdateDTO', 'MilestoneReadDTO', 'MusicianInstrumentCreateDTO', 'MusicianInstrumentUpdateDTO', 'MusicianInstrumentReadDTO', 'MusicianCreateDTO', 'MusicianUpdateDTO', 'MusicianReadDTO', 'PersonCreateDTO', 'PersonUpdateDTO', 'PersonReadDTO', 'PersonRoleCreateDTO', 'PersonRoleUpdateDTO', 'PersonRoleReadDTO', 'PlaceCreateDTO', 'PlaceUpdateDTO', 'PlaceReadDTO', 'RefreshSessionCreateDTO', 'RefreshSessionUpdateDTO', 'RefreshSessionReadDTO', 'RoleTypeCreateDTO', 'RoleTypeUpdateDTO', 'RoleTypeReadDTO', 'SectionCreateDTO', 'SectionUpdateDTO', 'SectionReadDTO', 'StudentCreateDTO', 'StudentUpdateDTO', 'StudentReadDTO', 'TeacherCreateDTO', 'TeacherUpdateDTO', 'TeacherReadDTO', 'UserCreateDTO', 'UserUpdateDTO', 'UserReadDTO']

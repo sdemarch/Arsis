@@ -1,6 +1,6 @@
 """Attendance register of activities: every active person can be marked present."""
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from decimal import Decimal
 from typing import TypedDict, cast
 
@@ -11,21 +11,32 @@ from arsis.activities.reimbursements import (
     ZERO,
     ReimbursementBreakdown,
     ReimbursementCalculator,
+    apply_role_bonus,
     money,
 )
 from arsis.activities.repository import ActivitiesRepository
 from arsis.activities.schemas import ActivityStatus, ActivityType, AttendanceStatus
+from arsis.activity_roles.service import ActivityRolesService
 from arsis.audit.service import record_audit_event
 from arsis.core.database import transaction
 from arsis.core.errors import ImportValidationError, ResourceNotFoundError
 from arsis.core.time import utc_now_iso
-from arsis.generated.models import Activity, ActivityParticipant, Person, Place
+from arsis.generated.models import (
+    Activity,
+    ActivityParticipant,
+    ActivityRole,
+    ActivityRoleAssignment,
+    Person,
+    Place,
+)
 from arsis.milestones.service import MilestonesService
 from arsis.places.repository import PlacesRepository
 from arsis.settings.service import SettingsService
 
 # person_id, attendance, is_driver (None: unchanged), passenger_count
 AttendanceRow = tuple[int, str | None, bool | None, int | None]
+# role_id, person_id (None: nobody holds the role)
+RoleAssignmentRow = tuple[int, int | None]
 
 
 class ActivityTotals(TypedDict):
@@ -47,7 +58,9 @@ class ParticipationRow(TypedDict):
     reimbursement_flat: Decimal
     reimbursement_mileage: Decimal
     reimbursement_highway: Decimal
+    reimbursement_role_bonus: Decimal
     reimbursement_amount: Decimal
+    roles: list[str]
 
 
 class RefundSummaryRow(TypedDict):
@@ -62,14 +75,18 @@ class RefundSummaryRow(TypedDict):
     total: Decimal
 
 
-def _serialize(participant: ActivityParticipant | None, person: Person) -> dict[str, object]:
+def _serialize(
+    participant: ActivityParticipant | None, person: Person, roles: Sequence[ActivityRole] = ()
+) -> dict[str, object]:
     """A register row; people with nothing recorded yet have no participant row."""
+    role_names = [role.name for role in roles]
     if participant is None:
         return {
             "person_id": person.id,
             "person_name": f"{person.first_name} {person.last_name}",
             "attendance": None,
             "attendance_recorded_at": None,
+            "roles": role_names,
             "version": 0,
         }
     breakdown = ReimbursementBreakdown.of(participant)
@@ -85,7 +102,9 @@ def _serialize(participant: ActivityParticipant | None, person: Person) -> dict[
         "refund_bonus_pct": participant.refund_bonus_pct,
         "refund_mileage_amount": breakdown.mileage,
         "refund_highway_amount": breakdown.highway,
+        "refund_role_bonus_amount": breakdown.role_bonus,
         "refund_total": breakdown.total,
+        "roles": role_names,
         "version": participant.version,
     }
 
@@ -98,19 +117,52 @@ class ParticipantsService:
         places: PlacesRepository | None = None,
         settings: SettingsService | None = None,
         milestones: MilestonesService | None = None,
+        roles: ActivityRolesService | None = None,
     ) -> None:
         self._repository = repository or ParticipantsRepository()
         self._activities = activities or ActivitiesRepository()
         self._places = places or PlacesRepository()
         self._settings = settings or SettingsService()
         self._milestones = milestones or MilestonesService()
+        self._roles = roles or ActivityRolesService()
 
     def list_participants(self, session: Session, *, activity_id: int) -> list[dict[str, object]]:
         activity = self._get_activity(session, activity_id)
+        held = self._roles.roles_by_person(session, activity_id=activity.id)
         return [
-            _serialize(participant, person)
+            _serialize(participant, person, held.get(person.id, ()))
             for person, participant in self._repository.register(session, activity_id=activity.id)
         ]
+
+    def role_slots(self, session: Session, *, activity_id: int) -> list[dict[str, object]]:
+        """Every active role, plus archived ones still assigned here, with their holder."""
+        activity = self._get_activity(session, activity_id)
+        assigned = {
+            item.role_id: item.person_id
+            for item in self._roles.assignments(session, activity_id=activity.id)
+        }
+        slots: list[dict[str, object]] = []
+        for role in self._roles.list_roles(session, include_archived=True):
+            person_id = assigned.get(role.id)
+            if role.archived_at is not None and person_id is None:
+                continue
+            person = None if person_id is None else session.get(Person, person_id)
+            slots.append(
+                {
+                    "role_id": role.id,
+                    "name": role.name,
+                    "description": role.description,
+                    "bonus_type": role.bonus_type,
+                    "bonus_value": role.bonus_value,
+                    "archived": role.archived_at is not None,
+                    "person_id": person_id,
+                    "person_name": None
+                    if person is None
+                    else f"{person.first_name} {person.last_name}",
+                    "default_person_id": role.default_person_id,
+                }
+            )
+        return slots
 
     def counts(
         self, session: Session, *, activity_ids: Sequence[int]
@@ -140,6 +192,7 @@ class ParticipantsService:
         activity_id: int,
         rows: Iterable[AttendanceRow],
         actor_id: int,
+        roles: Iterable[RoleAssignmentRow] = (),
     ) -> int:
         with transaction(session):
             activity = self._get_activity(session, activity_id)
@@ -169,6 +222,11 @@ class ParticipantsService:
                     )
                 seen.add(person_id)
                 normalized.append((person_id, attendance, is_driver, passenger_count))
+            role_changes = list(roles)
+            affected = self._assign_roles(
+                session, activity=activity, register=register, rows=role_changes, actor_id=actor_id
+            )
+            held = self._roles.roles_by_person(session, activity_id=activity.id)
             calculator = ReimbursementCalculator(self._settings.get_refund_rules(session))
             place = self._place_of(session, activity)
             now = utc_now_iso()
@@ -206,9 +264,15 @@ class ParticipantsService:
                     )
                 participant.is_driver = driver
                 participant.passenger_count = passengers
-                calculator.apply(participant, activity, place)
+                calculator.apply(participant, activity, place, held.get(person_id, ()))
                 participant.updated_by = actor_id
                 participant.version += 1
+            # A role given or taken away changes only the bonus, on the flat amount recorded.
+            for person_id in affected:
+                existing = participants.get(person_id)
+                if existing is not None and apply_role_bonus(existing, held.get(person_id, ())):
+                    existing.updated_by = actor_id
+                    existing.version += 1
             self._check_passengers(participants.values())
             session.flush()
             self.sync_milestones(session, actor_id=actor_id)
@@ -218,9 +282,67 @@ class ParticipantsService:
                 entity_type="activity",
                 entity_id=activity.id,
                 user_id=actor_id,
-                details={"rows": len(normalized)},
+                details={"rows": len(normalized), "roles": len(role_changes)},
             )
         return len(normalized)
+
+    def _assign_roles(
+        self,
+        session: Session,
+        *,
+        activity: Activity,
+        register: Mapping[int, ActivityParticipant | None],
+        rows: Sequence[RoleAssignmentRow],
+        actor_id: int,
+    ) -> set[int]:
+        """Set who holds each listed role; returns the people whose roles changed."""
+        if not rows:
+            return set()
+        current = {
+            item.role_id: item for item in self._roles.assignments(session, activity_id=activity.id)
+        }
+        affected: set[int] = set()
+        for role_id, person_id in rows:
+            role = session.get(ActivityRole, role_id)
+            if role is None:
+                raise ImportValidationError(
+                    "Il ruolo indicato non esiste", details={"role_id": role_id}
+                )
+            assignment = current.get(role_id)
+            if assignment is not None and assignment.person_id == person_id:
+                continue
+            if person_id is None:
+                if assignment is not None:
+                    affected.add(assignment.person_id)
+                    session.delete(assignment)
+                continue
+            if role.archived_at is not None:
+                raise ImportValidationError(
+                    "Il ruolo è archiviato e non può essere assegnato",
+                    details={"role_id": role_id},
+                )
+            if person_id not in register:
+                raise ImportValidationError(
+                    "La persona non è attiva in anagrafica", details={"person_id": person_id}
+                )
+            if assignment is None:
+                session.add(
+                    ActivityRoleAssignment(
+                        activity_id=activity.id,
+                        role_id=role_id,
+                        person_id=person_id,
+                        created_by=actor_id,
+                        updated_by=actor_id,
+                    )
+                )
+            else:
+                affected.add(assignment.person_id)
+                assignment.person_id = person_id
+                assignment.updated_at = utc_now_iso()
+                assignment.updated_by = actor_id
+            affected.add(person_id)
+        session.flush()
+        return affected
 
     def _open_row(
         self, session: Session, *, activity_id: int, person_id: int, actor_id: int
@@ -258,11 +380,12 @@ class ParticipantsService:
         """Re-snapshot present participants with the current rules (caller's transaction)."""
         calculator = ReimbursementCalculator(self._settings.get_refund_rules(session))
         place = self._place_of(session, activity)
+        held = self._roles.roles_by_person(session, activity_id=activity.id)
         updated = 0
         for participant in self._repository.present_on_activities(
             session, activity_ids=[activity.id]
         ):
-            calculator.apply(participant, activity, place)
+            calculator.apply(participant, activity, place, held.get(participant.person_id, ()))
             participant.updated_by = actor_id
             participant.version += 1
             updated += 1
@@ -292,15 +415,18 @@ class ParticipantsService:
             )
 
     def participations(self, session: Session, *, person_id: int) -> list[ParticipationRow]:
+        held = self._roles.role_names_of_person(session, person_id=person_id)
         return [
-            self._participation(participant, activity)
+            self._participation(participant, activity, held.get(activity.id, []))
             for participant, activity in self._repository.participations(
                 session, person_id=person_id
             )
         ]
 
     @staticmethod
-    def _participation(participant: ActivityParticipant, activity: Activity) -> ParticipationRow:
+    def _participation(
+        participant: ActivityParticipant, activity: Activity, roles: list[str]
+    ) -> ParticipationRow:
         breakdown = ReimbursementBreakdown.of(participant)
         return {
             "activity_id": activity.id,
@@ -315,7 +441,9 @@ class ParticipantsService:
             "reimbursement_flat": breakdown.flat,
             "reimbursement_mileage": breakdown.mileage,
             "reimbursement_highway": breakdown.highway,
+            "reimbursement_role_bonus": breakdown.role_bonus,
             "reimbursement_amount": breakdown.total,
+            "roles": roles,
         }
 
     def refund_summary(self, session: Session) -> list[RefundSummaryRow]:
@@ -337,7 +465,8 @@ class ParticipantsService:
             )
             breakdown = ReimbursementBreakdown.of(participant)
             activity_type = cast(ActivityType, activity.type)
-            row[activity_type] = money(row[activity_type] + breakdown.flat)
+            # A role bonus belongs to its activity, so it adds to that type's column.
+            row[activity_type] = money(row[activity_type] + breakdown.flat + breakdown.role_bonus)
             row["mileage"] = money(row["mileage"] + breakdown.mileage)
             row["highway"] = money(row["highway"] + breakdown.highway)
             row["distance_km"] += participant.refund_distance_km or 0
