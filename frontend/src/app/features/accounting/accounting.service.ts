@@ -10,6 +10,7 @@ const API_URL = '/api/v1/accounting';
 
 export type AccountingDirection = 'income' | 'expense';
 export type AccountingAccount = 'bank' | 'cash';
+export type BalanceReportKind = 'full' | 'summary';
 /** Code of a configurable role (see RoleTypesService for labels). */
 export type AccountingPersonRole = string;
 
@@ -149,6 +150,11 @@ export class AccountingService {
 
   openingBalances(year: number): Observable<OpeningBalances> {
     return this.http.get<OpeningBalances>(`${API_URL}/opening-balances/${year}`);
+  }
+
+  /** PDF of the year: the full balance with every movement, or the one-page summary. */
+  balanceReport(year: number, kind: BalanceReportKind): Observable<Blob> {
+    return this.http.get(`${API_URL}/reports/${year}/${kind === 'full' ? 'balance' : 'summary'}.pdf`, { responseType: 'blob' });
   }
 
   saveOpeningBalances(year: number, payload: Pick<OpeningBalances, 'bank' | 'cash'>): Observable<OpeningBalances> {
