@@ -1,8 +1,9 @@
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Path, Query, status
+from fastapi import APIRouter, Depends, Path, Query, Response, status
 from sqlalchemy.orm import Session
 
+from arsis.accounting.reports import build_balance_report, full_report_pdf, summary_pdf
 from arsis.accounting.schemas import (
     CategoryCreateRequest,
     CategoryResponse,
@@ -228,3 +229,39 @@ def get_summary(
     _current_user: CurrentUser,
 ) -> SummaryResponse:
     return SummaryResponse.model_validate(_service.summarize(session, fiscal_year))
+
+
+_PDF_RESPONSES: dict[int | str, dict[str, Any]] = {
+    **ERROR_RESPONSES,
+    200: {"content": {"application/pdf": {}}, "description": "Documento PDF"},
+}
+
+
+def _pdf(content: bytes, filename: str) -> Response:
+    return Response(
+        content=content,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/reports/{fiscal_year}/balance.pdf", response_class=Response, responses=_PDF_RESPONSES)
+def download_balance_report(
+    fiscal_year: Annotated[int, Path(ge=2000, le=2100)],
+    session: Annotated[Session, Depends(get_database_session)],
+    _current_user: CurrentUser,
+) -> Response:
+    """Full balance: accounts, categories and every movement with the running balance."""
+    report = build_balance_report(session, fiscal_year)
+    return _pdf(full_report_pdf(report), f"bilancio-{fiscal_year}.pdf")
+
+
+@router.get("/reports/{fiscal_year}/summary.pdf", response_class=Response, responses=_PDF_RESPONSES)
+def download_balance_summary(
+    fiscal_year: Annotated[int, Path(ge=2000, le=2100)],
+    session: Annotated[Session, Depends(get_database_session)],
+    _current_user: CurrentUser,
+) -> Response:
+    """The year at a glance on a single page."""
+    report = build_balance_report(session, fiscal_year)
+    return _pdf(summary_pdf(report), f"riepilogo-bilancio-{fiscal_year}.pdf")

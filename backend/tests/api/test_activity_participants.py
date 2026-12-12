@@ -233,7 +233,9 @@ def test_attendance_is_recorded_counted_and_listed_per_person(activities_app: Fa
                 "reimbursement_flat": "0.00",
                 "reimbursement_mileage": "0.00",
                 "reimbursement_highway": "0.00",
+                "reimbursement_role_bonus": "0.00",
                 "reimbursement_amount": "0.00",
+                "roles": [],
             }
         ]
 

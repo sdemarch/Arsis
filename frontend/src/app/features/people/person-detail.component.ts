@@ -106,6 +106,9 @@ import { PersonPickerComponent } from './person-picker.component';
                   <div><dt>Chilometri <small>{{ refunds().trips }} {{ refunds().trips === 1 ? 'viaggio' : 'viaggi' }} da autista · {{ refunds().km }} km</small></dt><dd>{{ currency(refunds().mileage) }}</dd></div>
                   <div><dt>Pedaggi</dt><dd>{{ currency(refunds().highway) }}</dd></div>
                 }
+                @if (refunds().roleBonus > 0) {
+                  <div><dt>Ruoli speciali <small>{{ refunds().roleCount }} attività</small></dt><dd>{{ currency(refunds().roleBonus) }}</dd></div>
+                }
                 <div class="refund-sum"><dt>Totale</dt><dd>{{ currency(refunds().total) }}</dd></div>
               </dl>
             }
@@ -160,6 +163,8 @@ export class PersonDetailComponent {
       km: sum((p) => p.distance_km),
       mileage: sum((p) => p.reimbursement_mileage),
       highway: sum((p) => p.reimbursement_highway),
+      roleBonus: sum((p) => p.reimbursement_role_bonus),
+      roleCount: present.filter((p) => Number(p.reimbursement_role_bonus) > 0).length,
       total: sum((p) => p.reimbursement_amount),
     };
   });

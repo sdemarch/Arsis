@@ -53,3 +53,9 @@ databaseChangeLog:
   - include:
       file: changes/0018-discount-rules-and-families.sql
       relativeToChangelogFile: true
+  - include:
+      file: changes/0019-activity-roles.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/0020-activity-role-default-person.sql
+      relativeToChangelogFile: true

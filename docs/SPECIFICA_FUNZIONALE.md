@@ -593,6 +593,8 @@ I movimenti si possono modificare ed eliminare. L’eliminazione chiede conferma
 
 Per ogni esercizio il responsabile inserisce il saldo iniziale di Banca e di Cassa. La vista **Bilancio** mostra per ciascun conto saldo iniziale, entrate, uscite e saldo finale, il totale disponibile e i totali di entrate e uscite per categoria.
 
+Dalla vista Bilancio l’esercizio si esporta in PDF in due forme: il **bilancio completo** (riepilogo dei conti, entrate e uscite per categoria con la quota percentuale, andamento mensile e prima nota di tutti i movimenti in ordine di data con il saldo complessivo progressivo) e il **riepilogo** in una sola pagina (cifre principali, conti, categorie principali raggruppando le altre, andamento mensile). I documenti riportano il nome dell’organizzazione, sono generati con i dati del momento e non modificano la contabilità.
+
 ### RF-CO-04 — Fuori perimetro
 
 Restano da definire con un’intervista dedicata (sezione 18): generazione delle rate, scadenze e insoluti, ricevute, compensi calcolati degli insegnanti e report di rendicontazione. Il piano rate dei corsi e le agevolazioni restano dati organizzativi e non producono movimenti.
@@ -808,6 +810,7 @@ erDiagram
 | RB-20 | Per ogni persona e obiettivo i traguardi aperti sono sempre floor(progresso / soglia): quando il progresso copre una soglia in più si registra un traguardo con la data del momento; quando ne copre meno si revocano i più recenti. L’azzeramento chiude il traguardo aperto più vecchio. |
 | RB-21 | Il ruolo assegnato a una persona o richiesto da una categoria contabile deve esistere nel catalogo dei ruoli ed essere attivo. I ruoli predefiniti non si archiviano; un ruolo personalizzato si archivia solo se nessuno lo ricopre e nessuna categoria contabile attiva lo richiede. Il codice di un ruolo non cambia mai. |
 | RB-22 | Le date di una serie sono quelle prodotte dalla regola tra la prima data e la data di fine incluse, calcolate sul calendario locale; ogni ricorrenza è un’attività indipendente. Interrompere una serie non archivia mai un’attività con presenze registrate. |
+| RB-23 | In un’attività ogni ruolo speciale (es. Maestro, Capobanda) è ricoperto al più da una persona del registro presenze; si assegnano solo ruoli attivi. La maggiorazione del ruolo spetta solo ai presenti: in percentuale si calcola sulla quota di presenza del tipo di attività (non su carburante e pedaggi), in importo fisso si aggiunge; più ruoli si sommano. Come gli altri rimborsi è fissata al salvataggio di presenze o ruoli. |
 
 ## 16. Requisiti non funzionali
 

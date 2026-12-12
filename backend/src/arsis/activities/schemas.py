@@ -5,7 +5,8 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 
-from arsis.core.api_models import ApiModel
+from arsis.activity_roles.schemas import BonusType
+from arsis.core.api_models import ApiModel, Money
 
 ActivityType = Literal["rehearsal", "concert", "event"]
 ActivityStatus = Literal["planned", "confirmed", "cancelled", "completed"]
@@ -173,6 +174,7 @@ class ActivityResponse(ApiModel):
     reimbursement_flat: Decimal = Decimal("0.00")
     reimbursement_mileage: Decimal = Decimal("0.00")
     reimbursement_highway: Decimal = Decimal("0.00")
+    reimbursement_role_bonus: Decimal = Decimal("0.00")
     reimbursement_total: Decimal = Decimal("0.00")
     driver_count: int = 0
     passenger_count: int = 0
@@ -193,7 +195,11 @@ class ParticipantResponse(ApiModel):
     refund_bonus_pct: int | None = None
     refund_mileage_amount: Decimal = Decimal("0.00")
     refund_highway_amount: Decimal = Decimal("0.00")
+    refund_role_bonus_amount: Decimal = Decimal("0.00")
     refund_total: Decimal = Decimal("0.00")
+    roles: list[str] = Field(
+        default_factory=list, description="Ruoli speciali ricoperti nell'attività."
+    )
     version: int
 
 
@@ -216,8 +222,43 @@ class ParticipantAttendanceWrite(ApiModel):
         return self
 
 
+class ActivityRoleAssignmentWrite(ApiModel):
+    role_id: int = Field(ge=1)
+    person_id: int | None = Field(default=None, ge=1, description="Null: ruolo non assegnato.")
+
+
 class ParticipantAttendanceRequest(ApiModel):
-    rows: list[ParticipantAttendanceWrite] = Field(min_length=1, max_length=500)
+    rows: list[ParticipantAttendanceWrite] = Field(default_factory=list, max_length=500)
+    roles: list[ActivityRoleAssignmentWrite] = Field(
+        default_factory=list,
+        max_length=100,
+        description="Ruoli speciali da assegnare; quelli non elencati restano invariati.",
+    )
+
+    @model_validator(mode="after")
+    def validate_content(self) -> ParticipantAttendanceRequest:
+        if not self.rows and not self.roles:
+            raise ValueError("Indicare almeno una presenza o un ruolo")
+        role_ids = [item.role_id for item in self.roles]
+        if len(role_ids) != len(set(role_ids)):
+            raise ValueError("Lo stesso ruolo è indicato più volte")
+        return self
+
+
+class ActivityRoleSlotResponse(ApiModel):
+    """A special role of the activity and who holds it, if anyone."""
+
+    role_id: int
+    name: str
+    description: str | None
+    bonus_type: BonusType | None
+    bonus_value: Money | None
+    archived: bool
+    person_id: int | None
+    person_name: str | None
+    default_person_id: int | None = Field(
+        default=None, description="Persona proposta quando il ruolo è vuoto."
+    )
 
 
 class ParticipationResponse(ApiModel):
@@ -233,7 +274,9 @@ class ParticipationResponse(ApiModel):
     reimbursement_flat: Decimal = Decimal("0.00")
     reimbursement_mileage: Decimal = Decimal("0.00")
     reimbursement_highway: Decimal = Decimal("0.00")
+    reimbursement_role_bonus: Decimal = Decimal("0.00")
     reimbursement_amount: Decimal = Decimal("0.00")
+    roles: list[str] = Field(default_factory=list)
 
 
 class RefundSummaryRowResponse(ApiModel):

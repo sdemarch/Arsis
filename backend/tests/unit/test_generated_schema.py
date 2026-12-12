@@ -13,6 +13,8 @@ EXPECTED_TABLES = {
     "accounting_opening_balances",
     "activities",
     "activity_participants",
+    "activity_role_assignments",
+    "activity_roles",
     "activity_series",
     "app_settings",
     "associated_contacts",

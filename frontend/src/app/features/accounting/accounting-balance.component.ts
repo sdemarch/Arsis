@@ -2,7 +2,7 @@ import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
-import { ACCOUNT_LABELS, AccountingCategory, AccountingService, AccountingSummary, apiErrorMessage } from './accounting.service';
+import { ACCOUNT_LABELS, AccountingCategory, AccountingService, AccountingSummary, BalanceReportKind, apiErrorMessage } from './accounting.service';
 
 interface CategoryRow {
   readonly name: string;
@@ -15,6 +15,18 @@ interface CategoryRow {
   selector: 'arsis-accounting-balance',
   imports: [DecimalPipe, FormsModule],
   template: `
+    <section class="card exports">
+      <div>
+        <h2>Esporta in PDF</h2>
+        <p>Il bilancio completo contiene conti, categorie, andamento mensile e tutti i movimenti dell’esercizio {{ year() }}; il riepilogo sta in una sola pagina.</p>
+      </div>
+      <div class="export-actions">
+        <button type="button" class="button button--secondary" [disabled]="downloading() !== null" (click)="download('summary')">{{ downloading() === 'summary' ? 'Preparazione…' : 'Riepilogo (1 pagina)' }}</button>
+        <button type="button" class="button button--primary" [disabled]="downloading() !== null" (click)="download('full')">{{ downloading() === 'full' ? 'Preparazione…' : 'Bilancio completo' }}</button>
+      </div>
+      @if (exportError()) { <p class="message error" role="alert">{{ exportError() }}</p> }
+    </section>
+
     <section class="card opening">
       <h2>Saldi iniziali {{ year() }}</h2>
       <form (ngSubmit)="saveOpening()">
@@ -63,6 +75,11 @@ interface CategoryRow {
   styles: `
     :host { display: grid; gap: var(--sp-6); }
     .card { padding: var(--sp-5); }
+    .exports { align-items: center; display: flex; flex-wrap: wrap; gap: var(--sp-4); justify-content: space-between; }
+    .exports h2 { margin-bottom: var(--sp-1); }
+    .exports p { color: var(--text-secondary); font-size: var(--text-sm); margin: 0; max-width: 60ch; }
+    .exports .message { flex-basis: 100%; }
+    .export-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
     h2 { font-size: var(--text-lg); margin: 0 0 var(--sp-4); }
     form { align-items: end; display: flex; flex-wrap: wrap; gap: var(--sp-4); }
     label { display: grid; gap: var(--sp-2); }
@@ -96,6 +113,8 @@ export class AccountingBalanceComponent {
   protected readonly saving = signal(false);
   protected readonly message = signal('');
   protected readonly failed = signal(false);
+  protected readonly downloading = signal<BalanceReportKind | null>(null);
+  protected readonly exportError = signal('');
 
   protected readonly total = computed(() => {
     const accounts = this.summary()?.accounts ?? [];
@@ -124,6 +143,27 @@ export class AccountingBalanceComponent {
       const accounts = this.summary()?.accounts ?? [];
       const opening = (account: string) => Number(accounts.find((a) => a.account === account)?.opening ?? 0);
       this.opening = { bank: opening('bank'), cash: opening('cash') };
+    });
+  }
+
+  protected download(kind: BalanceReportKind): void {
+    const year = this.year();
+    this.downloading.set(kind);
+    this.exportError.set('');
+    this.api.balanceReport(year, kind).subscribe({
+      next: (file) => {
+        this.downloading.set(null);
+        const url = URL.createObjectURL(file);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = kind === 'full' ? `bilancio-${year}.pdf` : `riepilogo-bilancio-${year}.pdf`;
+        anchor.click();
+        URL.revokeObjectURL(url);
+      },
+      error: (err: unknown) => {
+        this.downloading.set(null);
+        this.exportError.set(apiErrorMessage(err, 'Preparazione del PDF non riuscita.'));
+      },
     });
   }
 
