@@ -54,13 +54,9 @@ def list_people(
         str | None, Query(max_length=50, description="Solo chi ha il ruolo attivo")
     ] = None,
 ) -> Page[PersonResponse]:
-    sort_spec = parse_sort(
-        sort, allowed_fields=_PERSON_SORT_FIELDS, default_field="last_name"
-    )
+    sort_spec = parse_sort(sort, allowed_fields=_PERSON_SORT_FIELDS, default_field="last_name")
     people = list(
-        _service.list_people(
-            session, search=q, include_archived=include_archived, role=role
-        )
+        _service.list_people(session, search=q, include_archived=include_archived, role=role)
     )
     people.sort(
         key=lambda person: (
@@ -118,6 +114,7 @@ async def import_people(
 ) -> PeopleImportResponse:
     if not file.filename or not file.filename.lower().endswith(".xlsx"):
         from arsis.core.errors import ImportValidationError
+
         raise ImportValidationError("Caricare un file con estensione .xlsx")
     return PeopleImportResponse(
         processed_rows=_service.import_excel(

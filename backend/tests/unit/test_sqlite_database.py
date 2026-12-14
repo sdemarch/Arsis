@@ -79,4 +79,3 @@ def test_restore_rejects_invalid_file_without_touching_database(tmp_path: Path) 
     with closing(sqlite3.connect(database_path)) as connection:
         value = connection.execute("SELECT value FROM example").fetchone()
     assert value == ("intatto",)
-

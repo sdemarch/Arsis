@@ -168,8 +168,7 @@ class ActivitiesService:
         if values.get("place_id") is not None and values["place_id"] != current.place_id:
             self._require_active_place(session, values["place_id"])
         refund_change = any(
-            field in values and values[field] != getattr(current, field)
-            for field in _REFUND_FIELDS
+            field in values and values[field] != getattr(current, field) for field in _REFUND_FIELDS
         )
         needs_recalculation = refund_change and self._participants.has_recorded_attendance(
             session, activity_id=activity_id

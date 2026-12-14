@@ -1,2 +1,1 @@
 """People and roles module."""
-

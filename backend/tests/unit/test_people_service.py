@@ -35,9 +35,7 @@ def test_people_lifecycle_search_and_audit(session: Session) -> None:
     service = PeopleService()
     person = service.create_person(
         session,
-        data=PersonCreateDTO(
-            first_name="Maria", last_name="Rossi", email="maria@example.it"
-        ),
+        data=PersonCreateDTO(first_name="Maria", last_name="Rossi", email="maria@example.it"),
         actor_id=1,
     )
 
@@ -63,9 +61,7 @@ def test_people_lifecycle_search_and_audit(session: Session) -> None:
             actor_id=1,
         )
 
-    archived = service.archive_person(
-        session, person_id=person_id, expected_version=2, actor_id=1
-    )
+    archived = service.archive_person(session, person_id=person_id, expected_version=2, actor_id=1)
     assert archived.archived_by == 1
     assert service.list_people(session) == []
     assert service.list_people(session, include_archived=True) == [archived]
@@ -109,9 +105,7 @@ def test_person_role_lifecycle_and_optimistic_locking(session: Session) -> None:
         )
     session.rollback()
 
-    archived = service.archive_role(
-        session, role_id=role_id, expected_version=1, actor_id=1
-    )
+    archived = service.archive_role(session, role_id=role_id, expected_version=1, actor_id=1)
     assert archived.archived_at is not None
     assert service.list_roles(session, person_id=person_id) == []
     session.rollback()

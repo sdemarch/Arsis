@@ -98,9 +98,7 @@ def test_refresh_is_rotated_and_old_token_cannot_be_replayed(auth_app) -> None:
         assert client.cookies["arsis_refresh_token"] != old_token
 
         with TestClient(application) as replay_client:
-            replay_client.cookies.set(
-                "arsis_refresh_token", old_token, path="/api/v1/auth"
-            )
+            replay_client.cookies.set("arsis_refresh_token", old_token, path="/api/v1/auth")
             replay = replay_client.post("/api/v1/auth/refresh")
         assert replay.status_code == 401
         assert replay.json()["error"]["code"] == "INVALID_REFRESH_SESSION"
@@ -122,17 +120,13 @@ def test_logout_revokes_session_and_clears_cookie(auth_app) -> None:
         assert response.status_code == 204
         assert "arsis_refresh_token=" in response.headers["set-cookie"]
 
-        client.cookies.set(
-            "arsis_refresh_token", refresh_token, path="/api/v1/auth"
-        )
+        client.cookies.set("arsis_refresh_token", refresh_token, path="/api/v1/auth")
         assert client.post("/api/v1/auth/refresh").status_code == 401
 
 
 def test_bootstrap_can_only_create_the_first_user(auth_app) -> None:
     _application, factory = auth_app
-    with factory() as session, pytest.raises(
-        ConflictError, match="già stato configurato"
-    ):
+    with factory() as session, pytest.raises(ConflictError, match="già stato configurato"):
         bootstrap_first_responsible(
             session,
             email="secondo@example.it",
@@ -153,9 +147,7 @@ def test_reset_password_replaces_password_and_revokes_sessions(auth_app) -> None
 
         assert client.post("/api/v1/auth/refresh").status_code == 401
         assert _login(client).status_code == 401
-        relogin = client.post(
-            "/api/v1/auth/login", json={"email": EMAIL, "password": new_password}
-        )
+        relogin = client.post("/api/v1/auth/login", json={"email": EMAIL, "password": new_password})
         assert relogin.status_code == 200
 
     with factory() as session:

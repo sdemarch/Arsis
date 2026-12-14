@@ -151,10 +151,7 @@ class UpdateService:
         """Start Inno Setup after the web response reaches the browser, then stop the runtime."""
         command_file = Path(tempfile.gettempdir()) / f"arsis-update-{uuid4().hex}.cmd"
         command_file.write_text(
-            "@echo off\r\n"
-            "timeout /t 2 /nobreak >nul\r\n"
-            f'start "" "{installer}"\r\n'
-            'del "%~f0"\r\n',
+            f'@echo off\r\ntimeout /t 2 /nobreak >nul\r\nstart "" "{installer}"\r\ndel "%~f0"\r\n',
             encoding="utf-8",
         )
         # These Windows-only constants are intentionally obtained dynamically so type checks on

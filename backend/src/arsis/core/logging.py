@@ -17,4 +17,3 @@ def configure_logging(level: str) -> None:
     request_filter = RequestIdFilter()
     for handler in logging.getLogger().handlers:
         handler.addFilter(request_filter)
-

@@ -169,9 +169,7 @@ def create_activity(
     return _with_counts(session, [activity])[0]
 
 
-@router.post(
-    "/series/preview", response_model=SeriesPreviewResponse, responses=ERROR_RESPONSES
-)
+@router.post("/series/preview", response_model=SeriesPreviewResponse, responses=ERROR_RESPONSES)
 def preview_series(
     payload: SeriesPreviewRequest,
     _current_user: CurrentUser,
@@ -212,9 +210,7 @@ def create_series(
     return _with_counts(session, created)
 
 
-@router.get(
-    "/series/{series_id}", response_model=ActivitySeriesResponse, responses=ERROR_RESPONSES
-)
+@router.get("/series/{series_id}", response_model=ActivitySeriesResponse, responses=ERROR_RESPONSES)
 def get_series(
     series_id: int,
     session: Annotated[Session, Depends(get_database_session)],

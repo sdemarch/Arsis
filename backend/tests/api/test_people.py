@@ -288,14 +288,17 @@ def test_people_creation_and_excel_import_with_roles(people_app: FastAPI) -> Non
         headers = [cell.value for cell in next(template_workbook["Anagrafiche"].iter_rows())]
         assert headers[:2] == ["Nome", "Cognome"]
         assert {
-            "Numero tessera", "Data ammissione", "Luogo di nascita", "Data di nascita",
-            "Indirizzo", "Data recesso/esclusione",
+            "Numero tessera",
+            "Data ammissione",
+            "Luogo di nascita",
+            "Data di nascita",
+            "Indirizzo",
+            "Data recesso/esclusione",
         } <= set(headers)
         assert "Data registrazione" not in headers
         assert "first_name" not in headers
         legend_rows = [
-            tuple(cell.value for cell in row)
-            for row in template_workbook["Legenda"].iter_rows()
+            tuple(cell.value for cell in row) for row in template_workbook["Legenda"].iter_rows()
         ]
         assert ("Socio", "member") in legend_rows
         assert ("Insegnante", "teacher") in legend_rows
@@ -355,14 +358,32 @@ def test_people_registry_fields_via_api_and_excel(people_app: FastAPI) -> None:
 
         workbook = Workbook()
         worksheet = workbook.active
-        worksheet.append([
-            "Nome", "Cognome", "Numero Tessera", "Data Ammissione", "Luogo di nascita",
-            "Data di nascita", "Indirizzo", "Data recesso/esclusione", "Data registrazione",
-        ])
-        worksheet.append([
-            "Sara", "Gialli", 77, datetime(2021, 9, 1), "Parma",
-            "04/07/2001", "Via Emilia 3", None, "2021-09-02",
-        ])
+        worksheet.append(
+            [
+                "Nome",
+                "Cognome",
+                "Numero Tessera",
+                "Data Ammissione",
+                "Luogo di nascita",
+                "Data di nascita",
+                "Indirizzo",
+                "Data recesso/esclusione",
+                "Data registrazione",
+            ]
+        )
+        worksheet.append(
+            [
+                "Sara",
+                "Gialli",
+                77,
+                datetime(2021, 9, 1),
+                "Parma",
+                "04/07/2001",
+                "Via Emilia 3",
+                None,
+                "2021-09-02",
+            ]
+        )
         imported = client.post(
             "/api/v1/people/import", headers=headers, files=_xlsx_upload(workbook)
         )
@@ -820,7 +841,8 @@ def test_progressive_number_counts_up_and_skips_failed_imports(people_app: FastA
 
         def create(first_name: str) -> int:
             response = client.post(
-                "/api/v1/people", headers=headers,
+                "/api/v1/people",
+                headers=headers,
                 json={"first_name": first_name, "last_name": "Test"},
             )
             assert response.status_code == 201

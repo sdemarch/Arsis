@@ -53,9 +53,12 @@ def backup_database(destination: Path, *, database_path: Path | None = None) -> 
     target.parent.mkdir(parents=True, exist_ok=True)
     temporary = _temporary_path(target)
     try:
-        with closing(
-            sqlite3.connect(_sqlite_uri(source, read_only=True), uri=True)
-        ) as source_connection, closing(sqlite3.connect(temporary)) as backup_connection:
+        with (
+            closing(
+                sqlite3.connect(_sqlite_uri(source, read_only=True), uri=True)
+            ) as source_connection,
+            closing(sqlite3.connect(temporary)) as backup_connection,
+        ):
             source_connection.backup(backup_connection)
             _check_integrity(backup_connection)
         os.replace(temporary, target)
@@ -85,9 +88,12 @@ def restore_database(backup: Path, *, database_path: Path | None = None) -> Path
     target.parent.mkdir(parents=True, exist_ok=True)
     temporary = _temporary_path(target)
     try:
-        with closing(
-            sqlite3.connect(_sqlite_uri(source, read_only=True), uri=True)
-        ) as backup_connection, closing(sqlite3.connect(temporary)) as restored_connection:
+        with (
+            closing(
+                sqlite3.connect(_sqlite_uri(source, read_only=True), uri=True)
+            ) as backup_connection,
+            closing(sqlite3.connect(temporary)) as restored_connection,
+        ):
             _check_integrity(backup_connection)
             backup_connection.backup(restored_connection)
             _check_integrity(restored_connection)

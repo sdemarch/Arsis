@@ -70,7 +70,9 @@ def _enrollment_responses(session: Session, enrollments: list[Any]) -> list[Enro
             EnrollmentResponse.model_validate(enrollment).model_copy(
                 update={
                     "final_fee": price.final_fee,
-                    "discount": None if discount is None else EnrollmentDiscountResponse(
+                    "discount": None
+                    if discount is None
+                    else EnrollmentDiscountResponse(
                         manual=discount.rule_id is None,
                         rule_id=discount.rule_id,
                         rule_name=price.rule_name,
@@ -222,7 +224,7 @@ def create_enrollment(
         session,
         _enrollments_service.create_enrollment(
             session, data=EnrollmentCreateDTO(**payload.model_dump()), actor_id=current_user.id
-        )
+        ),
     )
 
 
@@ -257,7 +259,7 @@ def update_enrollment(
             data=EnrollmentUpdateDTO(**values),
             expected_version=payload.version,
             actor_id=current_user.id,
-        )
+        ),
     )
 
 
