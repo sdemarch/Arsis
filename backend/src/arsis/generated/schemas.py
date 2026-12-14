@@ -7,7 +7,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict
 
-SCHEMA_FINGERPRINT = "1a27f978e352d7e9"
+SCHEMA_FINGERPRINT = "8009f5bd5502319f"
 
 
 class GeneratedDTO(BaseModel):
@@ -321,6 +321,38 @@ class ActivitySeriesReadDTO(GeneratedDTO):
     created_by: int | None
     updated_at: str
     updated_by: int | None
+    version: int
+
+
+class ActivityTypeCreateDTO(GeneratedDTO):
+    code: str
+    name: str
+    plural_name: str
+    color: str
+    display_order: int | None = None
+
+
+class ActivityTypeUpdateDTO(GeneratedDTO):
+    code: str | None = None
+    name: str | None = None
+    plural_name: str | None = None
+    color: str | None = None
+    display_order: int | None = None
+
+
+class ActivityTypeReadDTO(GeneratedDTO):
+    id: int
+    code: str
+    name: str
+    plural_name: str
+    color: str
+    display_order: int
+    created_at: str
+    created_by: int | None
+    updated_at: str
+    updated_by: int | None
+    archived_at: str | None
+    archived_by: int | None
     version: int
 
 
@@ -777,6 +809,20 @@ class MilestoneAchievementReadDTO(GeneratedDTO):
     created_by: int | None
 
 
+class MilestoneActivityTypeCreateDTO(GeneratedDTO):
+    milestone_id: int
+    activity_type: str
+
+
+class MilestoneActivityTypeUpdateDTO(GeneratedDTO):
+    pass
+
+
+class MilestoneActivityTypeReadDTO(GeneratedDTO):
+    milestone_id: int
+    activity_type: str
+
+
 class MilestoneResetCreateDTO(GeneratedDTO):
     milestone_id: int
     person_id: int
@@ -1206,6 +1252,9 @@ __all__ = [
     "ActivitySeriesCreateDTO",
     "ActivitySeriesUpdateDTO",
     "ActivitySeriesReadDTO",
+    "ActivityTypeCreateDTO",
+    "ActivityTypeUpdateDTO",
+    "ActivityTypeReadDTO",
     "AppSettingCreateDTO",
     "AppSettingUpdateDTO",
     "AppSettingReadDTO",
@@ -1245,6 +1294,9 @@ __all__ = [
     "MilestoneAchievementCreateDTO",
     "MilestoneAchievementUpdateDTO",
     "MilestoneAchievementReadDTO",
+    "MilestoneActivityTypeCreateDTO",
+    "MilestoneActivityTypeUpdateDTO",
+    "MilestoneActivityTypeReadDTO",
     "MilestoneResetCreateDTO",
     "MilestoneResetUpdateDTO",
     "MilestoneResetReadDTO",

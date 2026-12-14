@@ -7,17 +7,18 @@ from pydantic import Field
 
 from arsis.core.api_models import ApiModel
 
-MilestoneMetric = Literal[
-    "rehearsal_count", "concert_count", "event_count", "attendance_count", "reimbursement_total"
-]
-COUNT_METRICS: frozenset[str] = frozenset(
-    {"rehearsal_count", "concert_count", "event_count", "attendance_count"}
+MilestoneMetric = Literal["attendance_count", "reimbursement_total"]
+COUNT_METRICS: frozenset[str] = frozenset({"attendance_count"})
+_TYPES_DESCRIPTION = (
+    "Solo per attendance_count: codici delle tipologie di attività conteggiate. "
+    "Vuoto: tutte le tipologie."
 )
 
 
 class MilestoneCreateRequest(ApiModel):
     name: str = Field(min_length=1, max_length=200)
     metric: MilestoneMetric
+    activity_types: list[str] = Field(default_factory=list, description=_TYPES_DESCRIPTION)
     threshold: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
     notes: str | None = None
 
@@ -26,6 +27,7 @@ class MilestoneUpdateRequest(ApiModel):
     version: int = Field(ge=1)
     name: str | None = Field(default=None, min_length=1, max_length=200)
     metric: MilestoneMetric | None = None
+    activity_types: list[str] | None = Field(default=None, description=_TYPES_DESCRIPTION)
     threshold: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)
     notes: str | None = None
 
@@ -34,6 +36,7 @@ class MilestoneResponse(ApiModel):
     id: int
     name: str
     metric: MilestoneMetric
+    activity_types: list[str] = Field(default_factory=list, description=_TYPES_DESCRIPTION)
     threshold: Decimal
     notes: str | None
     archived_at: str | None

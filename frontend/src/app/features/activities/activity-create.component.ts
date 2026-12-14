@@ -5,6 +5,7 @@ import { Router } from '@angular/router';
 import { Subject, debounceTime, of, switchMap, catchError } from 'rxjs';
 
 import { apiErrorMessage } from '../../core/api/api-error';
+import { ActivityTypesService } from '../../core/activities/activity-types.service';
 import { toOffsetIso } from '../../core/time/local-datetime';
 import { BackLinkComponent } from '../../shared/ui/back-link.component';
 import { Place, PlacesService, placeLabel } from '../settings/places.service';
@@ -34,7 +35,7 @@ const localMidnight = (day: string): string => toOffsetIso(`${day}T00:00`);
       <form (ngSubmit)="save()">
         <label>Titolo<input name="title" [(ngModel)]="title" required /></label>
         <label>Tipo
-          <select name="type" [(ngModel)]="type"><option value="rehearsal">Prova</option><option value="concert">Concerto</option><option value="event">Processione</option></select>
+          <select name="type" [ngModel]="selectedType()" (ngModelChange)="type = $event" required>@for (t of types.options(); track t.code) {<option [value]="t.code">{{ t.name }}@if (t.archived_at) { (archiviata)}</option>}</select>
         </label>
         <label>{{ repeat ? 'Prima data' : 'Data' }}<input name="startsDate" type="date" [(ngModel)]="startsDate" (ngModelChange)="dateChanged()" required /></label>
         <label>Luogo
@@ -119,7 +120,9 @@ export class ActivityCreateComponent {
   protected readonly previewError = signal('');
 
   protected title = '';
-  protected type: Activity['type'] = 'rehearsal';
+  protected readonly types = inject(ActivityTypesService);
+  /** Chosen type code; until the user picks one, the first active type. */
+  protected type: Activity['type'] = '';
   protected startsDate = '';
   protected location = '';
   protected placeId: number | null = null;
@@ -175,9 +178,13 @@ export class ActivityCreateComponent {
     return new Intl.DateTimeFormat('it-IT', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }).format(new Date(year, month - 1, date));
   }
 
+  protected selectedType(): string {
+    return this.type || (this.types.options()[0]?.code ?? '');
+  }
+
   protected save(): void {
-    if (!this.startsDate || !this.title.trim()) return;
-    const base = { title: this.title, type: this.type, location: this.location || null, place_id: this.placeId, status: this.status };
+    if (!this.startsDate || !this.title.trim() || !this.selectedType()) return;
+    const base = { title: this.title, type: this.selectedType(), location: this.location || null, place_id: this.placeId, status: this.status };
     this.error.set('');
     if (!this.repeat) {
       this.saving.set(true);

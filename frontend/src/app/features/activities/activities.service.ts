@@ -7,7 +7,7 @@ import { Page } from '../../core/api/api.types';
 const API_URL = '/api/v1';
 
 export interface Activity {
-  readonly id: number; readonly type: 'rehearsal' | 'concert' | 'event'; readonly title: string;
+  readonly id: number; /** Activity type code (see ActivityTypesService). */ readonly type: string; readonly title: string;
   readonly description: string | null; readonly starts_at: string; readonly ends_at: string | null;
   readonly location: string | null; readonly status: 'planned' | 'confirmed' | 'cancelled' | 'completed';
   readonly place_id: number | null; readonly place: ActivityPlace | null;
@@ -98,9 +98,8 @@ export interface Participation {
 export interface RefundSummaryRow {
   readonly person_id: number;
   readonly person_name: string;
-  readonly rehearsal: string;
-  readonly concert: string;
-  readonly event: string;
+  /** Attendance amounts (role bonuses included) by activity type code. */
+  readonly by_type: Readonly<Partial<Record<string, string>>>;
   readonly mileage: string;
   readonly highway: string;
   readonly distance_km: number;

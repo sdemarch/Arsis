@@ -7,9 +7,7 @@ participant row: later changes to the rules or to a place apply only from then o
 from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
-from typing import cast
 
-from arsis.activities.schemas import ActivityType
 from arsis.generated.models import Activity, ActivityParticipant, ActivityRole, Place
 from arsis.settings.schemas import RefundRulesResponse
 
@@ -63,8 +61,9 @@ class ReimbursementCalculator:
     def __init__(self, rules: RefundRulesResponse) -> None:
         self._rules = rules
 
-    def flat_amount(self, activity_type: ActivityType) -> Decimal:
-        return money(getattr(self._rules, activity_type))
+    def flat_amount(self, activity_type: str) -> Decimal:
+        """Amount per attendance; a type never priced is worth 0."""
+        return money(self._rules.amounts.get(activity_type))
 
     def mileage_applies(self, activity: Activity, place: Place | None) -> bool:
         return place is not None and activity.type in self._rules.mileage.enabled_types
@@ -97,7 +96,7 @@ class ReimbursementCalculator:
             participant.refund_role_bonus_amount = None
             _clear_mileage(participant)
             return
-        participant.refund_flat_amount = self.flat_amount(cast(ActivityType, activity.type))
+        participant.refund_flat_amount = self.flat_amount(activity.type)
         participant.refund_role_bonus_amount = role_bonus(participant.refund_flat_amount, roles)
         if not participant.is_driver or place is None or not self.mileage_applies(activity, place):
             _clear_mileage(participant)

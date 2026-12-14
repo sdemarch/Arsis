@@ -2,10 +2,16 @@
 
 from collections.abc import Sequence
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from arsis.generated.models import Milestone, MilestoneAchievement, MilestoneReset, Person
+from arsis.generated.models import (
+    Milestone,
+    MilestoneAchievement,
+    MilestoneActivityType,
+    MilestoneReset,
+    Person,
+)
 
 
 class MilestonesRepository:
@@ -24,6 +30,29 @@ class MilestonesRepository:
         if active_only:
             statement = statement.where(Milestone.archived_at.is_(None))
         return session.scalar(statement)
+
+    def activity_types(
+        self, session: Session, milestone_ids: Sequence[int]
+    ) -> dict[int, frozenset[str]]:
+        """Activity type codes each milestone counts; missing means every type."""
+        grouped: dict[int, set[str]] = {}
+        for milestone_id, code in session.execute(
+            select(MilestoneActivityType.milestone_id, MilestoneActivityType.activity_type).where(
+                MilestoneActivityType.milestone_id.in_(milestone_ids)
+            )
+        ).all():
+            grouped.setdefault(milestone_id, set()).add(code)
+        return {milestone_id: frozenset(codes) for milestone_id, codes in grouped.items()}
+
+    def set_activity_types(self, session: Session, milestone_id: int, codes: Sequence[str]) -> None:
+        session.execute(
+            delete(MilestoneActivityType).where(MilestoneActivityType.milestone_id == milestone_id)
+        )
+        session.add_all(
+            MilestoneActivityType(milestone_id=milestone_id, activity_type=code)
+            for code in dict.fromkeys(codes)
+        )
+        session.flush()
 
     def name_taken(self, session: Session, name: str, *, exclude_id: int | None = None) -> bool:
         statement = select(Milestone.id).where(

@@ -3,12 +3,12 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { catchError, map, of } from 'rxjs';
 
+import { ActivityTypesService } from '../../core/activities/activity-types.service';
 import { AuthService } from '../../core/auth/auth.service';
 import { PageHeaderComponent } from '../../shared/ui/page-header.component';
 import { MilestoneAchievement, MilestonesService, formatTimestamp } from '../goals/milestones.service';
 import { DashboardService, DashboardSummary } from './dashboard.service';
 
-const TYPE_LABELS = { rehearsal: 'Prova', concert: 'Concerto', event: 'Processione' } as const;
 
 const QUICK_ACTIONS = [
   { label: 'Nuova persona', path: '/people/new', symbol: '+' },
@@ -48,7 +48,7 @@ interface Loaded {
             <a class="activity-row" [routerLink]="['/activities', activity.id]">
               <time><strong>{{ activity.day }}</strong><span>{{ activity.month }}</span></time>
               <div><strong>{{ activity.title }}</strong><span>{{ activity.weekday }}@if (activity.location) { · {{ activity.location }} }@if (activity.participant_count) { · {{ activity.participant_count }} presenti }</span></div>
-              <span class="type-pill">{{ activity.typeLabel }}</span>
+              <span class="type-pill"><i [style.background]="activity.typeColor"></i>{{ activity.typeLabel }}</span>
             </a>
           } @empty {
             <p class="empty">Nessuna attività in programma.</p>
@@ -127,7 +127,8 @@ interface Loaded {
     .activity-row time span { color: var(--text-tertiary); font-size: var(--text-xs); }
     .activity-row > div, .lesson-row > div { display: grid; }
     .activity-row > div span, .lesson-row span { color: var(--text-secondary); font-size: var(--text-sm); }
-    .type-pill { background: var(--color-accent-soft); border-radius: var(--radius-full); color: var(--color-accent-hover); font-size: var(--text-xs); padding: var(--sp-1) var(--sp-2); }
+    .type-pill { align-items: center; background: var(--bg-raised); border-radius: var(--radius-full); color: var(--text-secondary); display: inline-flex; font-size: var(--text-xs); gap: var(--sp-1); padding: var(--sp-1) var(--sp-2); }
+    .type-pill i { border-radius: var(--radius-full); height: 8px; width: 8px; }
     .lesson-row { align-items: center; border-top: var(--border-thin) solid var(--border-subtle); display: grid; gap: var(--sp-4); grid-template-columns: 48px 1fr auto; padding: var(--sp-4) 0; }
     .lesson-row time { color: var(--color-accent-hover); font-size: var(--text-sm); }
     .lesson-row i { border-radius: var(--radius-full); display: inline-block; height: 8px; margin-right: var(--sp-1); width: 8px; }
@@ -156,6 +157,7 @@ interface Loaded {
 })
 export class HomePageComponent {
   private readonly auth = inject(AuthService);
+  private readonly types = inject(ActivityTypesService);
   protected readonly quickActions = QUICK_ACTIONS;
   protected readonly state = toSignal(
     inject(DashboardService).summary().pipe(
@@ -222,7 +224,8 @@ export class HomePageComponent {
         day: new Intl.DateTimeFormat('it-IT', { day: '2-digit' }).format(date),
         month: new Intl.DateTimeFormat('it-IT', { month: 'short' }).format(date).toUpperCase(),
         weekday: new Intl.DateTimeFormat('it-IT', { weekday: 'long' }).format(date),
-        typeLabel: TYPE_LABELS[activity.type],
+        typeLabel: this.types.label(activity.type),
+        typeColor: this.types.color(activity.type),
       };
     }),
   );

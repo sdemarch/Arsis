@@ -7,8 +7,9 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from arsis.auth.service import bootstrap_first_responsible
 from arsis.core.database import get_database_session
-from arsis.generated.models import AppSetting, Base
+from arsis.generated.models import Base
 from arsis.main import create_app
+from tests.support import seed_activity_catalogue
 
 
 @pytest.fixture
@@ -26,12 +27,7 @@ def client(tmp_path) -> Iterator[TestClient]:
             display_name="Responsabile",
             password="correct horse battery staple",
         )
-        session.add(
-            AppSetting(
-                key="activities.refund_rules",
-                value='{"rehearsal":"2.00","concert":"8.00","event":"5.00"}',
-            )
-        )
+        seed_activity_catalogue(session, rehearsal="2.00", concert="8.00", event="5.00")
         session.commit()
 
     def override_session() -> Iterator[Session]:
@@ -202,7 +198,7 @@ def test_role_bonus_is_added_to_the_holder_reimbursement(client: TestClient) -> 
         row["person_name"]: row for row in client.get("/api/v1/activities/refund-summary").json()
     }
     # The bonus is part of the concert column: no separate roles column.
-    assert summary["Bruno Conti"]["concert"] == "9.60"
+    assert summary["Bruno Conti"]["by_type"] == {"concert": "9.60"}
     assert "role_bonus" not in summary["Bruno Conti"]
     assert summary["Bruno Conti"]["total"] == "9.60"
     participations = client.get(

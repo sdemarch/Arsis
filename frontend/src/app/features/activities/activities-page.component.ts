@@ -4,13 +4,13 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { catchError, debounceTime, distinctUntilChanged, map, of, switchMap } from 'rxjs';
+import { ActivityTypesService, typeTint } from '../../core/activities/activity-types.service';
 import { localDateKey } from '../../core/time/local-datetime';
 import { FilterDropdownComponent, FilterOption } from '../../shared/ui/filter-dropdown.component';
 import { PageHeaderComponent } from '../../shared/ui/page-header.component';
 import { ActivitiesService, Activity } from './activities.service';
 import { ActivityRefundsPageComponent } from './activity-refunds-page.component';
 
-const TYPE_LABELS: Record<Activity['type'], string> = { rehearsal: 'Prova', concert: 'Concerto', event: 'Processione' };
 const STATUS_LABELS: Record<Activity['status'], string> = { planned: 'Pianificata', confirmed: 'Confermata', cancelled: 'Annullata', completed: 'Conclusa' };
 const STATUS_TONES: Record<Activity['status'], string> = { planned: 'warn', confirmed: 'success', cancelled: 'danger', completed: 'success' };
 
@@ -32,7 +32,6 @@ function decorate(activity: Activity) {
     weekday: new Intl.DateTimeFormat('it-IT', { weekday: 'long' }).format(date),
     tone: STATUS_TONES[activity.status],
     statusLabel: STATUS_LABELS[activity.status],
-    typeLabel: TYPE_LABELS[activity.type],
   };
 }
 
@@ -61,7 +60,7 @@ function shiftMonth(month: string, delta: number): string {
   selector: 'arsis-activities-page',
   imports: [ActivityRefundsPageComponent, FilterDropdownComponent, FormsModule, PageHeaderComponent, RouterLink],
   template: `
-    <arsis-page-header eyebrow="Attività" [title]="attendanceMode ? 'Presenze alle attività' : 'Calendario e attività'" [description]="attendanceMode ? 'Scegli un’attività per registrare le presenze.' : 'Organizza prove, concerti, processioni e presenze.'">
+    <arsis-page-header eyebrow="Attività" [title]="attendanceMode ? 'Presenze alle attività' : 'Calendario e attività'" [description]="attendanceMode ? 'Scegli un’attività per registrare le presenze.' : 'Organizza le attività della banda e le presenze.'">
       <a class="button button--primary" routerLink="/activities/new">＋ Nuova attività</a>
     </arsis-page-header>
 
@@ -89,18 +88,18 @@ function shiftMonth(month: string, delta: number): string {
             <div class="cell" [class.outside]="!day.inMonth" [class.today]="day.today">
               <span class="cell-day">{{ day.day }}</span>
               @for (activity of day.activities; track activity.id) {
-                <a class="chip chip--{{ activity.type }}" [class.cancelled]="activity.status === 'cancelled'" [routerLink]="['/activities', activity.id]" [title]="activity.title">
+                <a class="chip" [style.background]="tint(types.color(activity.type))" [style.border-color]="types.color(activity.type)" [class.cancelled]="activity.status === 'cancelled'" [routerLink]="['/activities', activity.id]" [title]="types.label(activity.type) + ' · ' + activity.title">
                   @if (activity.series_id) { <span aria-label="Ricorrente">↻</span> }{{ activity.title }}
                 </a>
               }
             </div>
           }
         </div>
-        <footer class="legend"><span><i class="dot--rehearsal"></i> Prova</span><span><i class="dot--concert"></i> Concerto</span><span><i class="dot--event"></i> Processione</span></footer>
+        <footer class="legend">@for (type of types.active(); track type.code) { <span><i [style.background]="type.color"></i> {{ type.name }}</span> }</footer>
       </section>
     } @else {
       <div class="toolbar">
-        <div class="toolbar__group"><input class="search-input" type="search" placeholder="Cerca attività…" aria-label="Cerca attività" [ngModel]="search()" (ngModelChange)="setSearch($event)" /><arsis-filter-dropdown label="Tutte le tipologie" [options]="typeOptions" [selected]="selectedTypes()" [multiple]="true" (selectionChange)="setTypes($event)" /><arsis-filter-dropdown label="Tutti gli stati" [options]="statusOptions" [selected]="selectedStatuses()" [multiple]="true" (selectionChange)="setStatuses($event)" /><arsis-filter-dropdown label="Tutti gli anni" [options]="yearOptions()" [selected]="selectedYears()" (selectionChange)="setYears($event)" /></div>
+        <div class="toolbar__group"><input class="search-input" type="search" placeholder="Cerca attività…" aria-label="Cerca attività" [ngModel]="search()" (ngModelChange)="setSearch($event)" /><arsis-filter-dropdown label="Tutte le tipologie" [options]="typeOptions()" [selected]="selectedTypes()" [multiple]="true" (selectionChange)="setTypes($event)" /><arsis-filter-dropdown label="Tutti gli stati" [options]="statusOptions" [selected]="selectedStatuses()" [multiple]="true" (selectionChange)="setStatuses($event)" /><arsis-filter-dropdown label="Tutti gli anni" [options]="yearOptions()" [selected]="selectedYears()" (selectionChange)="setYears($event)" /></div>
         <div class="toolbar__result">
           @if (selectedDay(); as day) { <button type="button" class="day-chip" (click)="selectDay(null)">{{ dayLabel(day) }} ×</button> }
           <span class="result-count">{{ filteredActivities().length }} attività</span>
@@ -113,7 +112,7 @@ function shiftMonth(month: string, delta: number): string {
           @for (activity of filteredActivities(); track activity.id) {
             <a class="activity-card card" [routerLink]="attendanceMode ? ['/activities', activity.id, 'attendance'] : ['/activities', activity.id]" aria-label="Apri {{ activity.title }}">
               <div class="date-block"><strong>{{ activity.date.split(' ')[0] }}</strong><span>{{ activity.date.split(' ')[1] }}</span><small>{{ activity.weekday }}</small></div>
-              <div class="activity-main"><div class="activity-title"><span>{{ activity.typeLabel }}</span><h2>{{ activity.title }}@if (activity.series) { <small class="recurring" [title]="activity.series.description">↻ {{ activity.series.position }}/{{ activity.series.occurrence_count }}</small> }</h2></div>@if (activity.location) { <p>{{ activity.location }}</p> }<div class="participants"><span class="avatar av-green">{{ activity.present_count }}</span><small>presenti@if (activity.absent_count) { · {{ activity.absent_count }} assenti } · rimborsi {{ currency(activity.reimbursement_total) }}</small></div></div>
+              <div class="activity-main"><div class="activity-title"><span class="type-badge"><i [style.background]="activity.typeColor"></i>{{ activity.typeLabel }}</span><h2>{{ activity.title }}@if (activity.series) { <small class="recurring" [title]="activity.series.description">↻ {{ activity.series.position }}/{{ activity.series.occurrence_count }}</small> }</h2></div>@if (activity.location) { <p>{{ activity.location }}</p> }<div class="participants"><span class="avatar av-green">{{ activity.present_count }}</span><small>presenti@if (activity.absent_count) { · {{ activity.absent_count }} assenti } · rimborsi {{ currency(activity.reimbursement_total) }}</small></div></div>
               <div class="activity-state"><span class="status-badge status-badge--{{ activity.tone }}">{{ activity.statusLabel }}</span></div>
             </a>
           }
@@ -127,11 +126,11 @@ function shiftMonth(month: string, delta: number): string {
             @for (day of calendarDays(); track day.key) {
               <button type="button" [class.outside]="!day.inMonth" [class.today]="day.today" [class.has-event]="day.activities.length" [class.selected]="selectedDay() === day.key" [disabled]="!day.activities.length" (click)="selectDay(selectedDay() === day.key ? null : day.key)" [attr.aria-label]="dayLabel(day.key) + ': ' + day.activities.length + ' attività'">
                 <span>{{ day.day }}</span>
-                @if (day.activities.length) { <span class="dots">@for (a of day.activities; track a.id) { <i class="dot--{{ a.type }}"></i> }</span> }
+                @if (day.activities.length) { <span class="dots">@for (a of day.activities; track a.id) { <i [style.background]="types.color(a.type)"></i> }</span> }
               </button>
             }
           </div>
-          <footer><span><i class="dot--rehearsal"></i> Prova</span><span><i class="dot--concert"></i> Concerto</span><span><i class="dot--event"></i> Processione</span></footer>
+          <footer>@for (type of types.active(); track type.code) { <span><i [style.background]="type.color"></i> {{ type.name }}</span> }</footer>
         </aside>
       </section>
     }
@@ -155,17 +154,14 @@ function shiftMonth(month: string, delta: number): string {
     .date-block span { color: var(--color-accent-hover); font-size: var(--text-xs); font-weight: var(--weight-semi); }
     .date-block small { color: var(--text-tertiary); margin-top: var(--sp-1); }
     .activity-title { align-items: center; display: flex; gap: var(--sp-2); }
-    .activity-title span { background: var(--color-accent-soft); border-radius: var(--radius-full); color: var(--color-accent-hover); font-size: var(--text-xs); padding: var(--sp-1) var(--sp-2); }
+    .type-badge { align-items: center; background: var(--bg-raised); border-radius: var(--radius-full); color: var(--text-secondary); display: inline-flex; font-size: var(--text-xs); gap: var(--sp-1); padding: var(--sp-1) var(--sp-2); white-space: nowrap; }
+    .type-badge i { border-radius: var(--radius-full); height: 8px; width: 8px; }
     .activity-title h2 { font-family: var(--font-sans); font-size: var(--text-lg); margin: 0; }
     .activity-main > p { color: var(--text-secondary); margin: var(--sp-1) 0 var(--sp-3); }
     .participants { align-items: center; display: flex; gap: var(--sp-2); }
     .participants .avatar { height: 28px; width: 28px; }
     .participants small { color: var(--text-tertiary); }
     .activity-state { align-items: end; display: flex; flex-direction: column; gap: var(--sp-4); }
-
-    .dot--rehearsal { background: var(--color-accent); }
-    .dot--concert { background: var(--color-success); }
-    .dot--event { background: var(--color-warn); }
 
     .mini-calendar { padding: var(--sp-5); }
     .mini-calendar header { align-items: center; display: flex; justify-content: space-between; }
@@ -181,7 +177,7 @@ function shiftMonth(month: string, delta: number): string {
     .days button.selected { outline: 2px solid var(--color-accent); }
     .dots { bottom: 4px; display: flex; gap: 2px; position: absolute; }
     .dots i { border-radius: var(--radius-full); height: 4px; width: 4px; }
-    .mini-calendar footer, .legend { border-top: var(--border-thin) solid var(--border-subtle); display: flex; gap: var(--sp-4); margin-top: var(--sp-3); padding-top: var(--sp-3); }
+    .mini-calendar footer, .legend { border-top: var(--border-thin) solid var(--border-subtle); display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); margin-top: var(--sp-3); padding-top: var(--sp-3); }
     .mini-calendar footer span, .legend span { align-items: center; color: var(--text-secondary); display: flex; font-size: var(--text-xs); gap: var(--sp-1); }
     .mini-calendar footer i, .legend i { border-radius: var(--radius-full); height: 6px; width: 6px; }
 
@@ -198,9 +194,6 @@ function shiftMonth(month: string, delta: number): string {
     .cell-day { font-size: var(--text-sm); padding: 2px var(--sp-1); }
     .cell.today .cell-day { background: var(--color-accent); border-radius: var(--radius-full); color: var(--text-inverse); align-self: start; }
     .chip { border-left: 3px solid; border-radius: var(--radius-sm); color: var(--text-primary); font-size: var(--text-xs); overflow: hidden; padding: 2px var(--sp-1); text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
-    .chip--rehearsal { background: var(--color-accent-soft); border-color: var(--color-accent); }
-    .chip--concert { background: var(--color-success-soft); border-color: var(--color-success); }
-    .chip--event { background: var(--color-warn-soft); border-color: var(--color-warn); }
     .chip.cancelled { opacity: .55; text-decoration: line-through; }
 
     @media (max-width: 900px) { .activity-layout { grid-template-columns: 1fr; } .mini-calendar { order: -1; } }
@@ -213,13 +206,17 @@ export class ActivitiesPageComponent {
   private readonly router = inject(Router);
   private readonly queryParams = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
   private readonly activitiesService = inject(ActivitiesService);
+  protected readonly types = inject(ActivityTypesService);
+  protected readonly tint = typeTint;
   /** Opened from the "Presenze" entry: each card leads to the attendance register. */
   protected readonly attendanceMode = this.route.snapshot.routeConfig?.path === 'attendance';
   protected readonly calendarView = this.route.snapshot.routeConfig?.path === 'calendar';
   protected readonly refundsView = this.route.snapshot.routeConfig?.path === 'refunds';
 
   private readonly response = toSignal(toObservable(computed(() => this.queryParams().get('q')?.trim() ?? '')).pipe(debounceTime(200), distinctUntilChanged(), switchMap((query) => this.activitiesService.list(query, 'starts_at'))), { initialValue: null });
-  protected readonly activities = computed(() => (this.response()?.items ?? []).map(decorate));
+  protected readonly activities = computed(() =>
+    (this.response()?.items ?? []).map((activity) => ({ ...decorate(activity), typeLabel: this.types.label(activity.type), typeColor: this.types.color(activity.type) })),
+  );
 
   protected readonly weekdays = ['L', 'M', 'M', 'G', 'V', 'S', 'D'];
 
@@ -248,11 +245,12 @@ export class ActivitiesPageComponent {
     return new Intl.DateTimeFormat('it-IT', { month: 'long', year: 'numeric' }).format(new Date(year, month - 1, 1));
   });
 
-  protected readonly typeOptions: readonly FilterOption[] = [
-    { label: 'Prove', value: 'rehearsal' },
-    { label: 'Concerti', value: 'concert' },
-    { label: 'Processioni', value: 'event' },
-  ];
+  /** Active types, plus archived ones still selected in the URL. */
+  protected readonly typeOptions = computed<readonly FilterOption[]>(() => {
+    const selected = this.selectedTypes();
+    return [...this.types.active(), ...this.types.archived().filter((type) => selected.includes(type.code))]
+      .map((type) => ({ label: type.plural_name, value: type.code }));
+  });
   protected readonly statusOptions: readonly FilterOption[] = [
     { label: 'Pianificate', value: 'planned' },
     { label: 'Confermate', value: 'confirmed' },

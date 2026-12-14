@@ -3,8 +3,9 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map, startWith } from 'rxjs';
 
-import { NAVIGATION, PEOPLE_AREA_PATH } from './navigation';
+import { ACTIVITIES_AREA_PATH, NAVIGATION, PEOPLE_AREA_PATH } from './navigation';
 import { AuthService } from '../auth/auth.service';
+import { ActivityTypesService } from '../activities/activity-types.service';
 import { RoleTypesService } from '../roles/role-types.service';
 import { ThemeService } from '../theme/theme.service';
 import { SettingsService } from '../../features/settings/settings.service';
@@ -111,9 +112,15 @@ export class AppShellComponent {
   // A URL outside every area (only possible for unknown routes) falls back to Home.
   protected readonly activeArea = computed(() => this.matchedArea() ?? this.navigation[0]);
   private readonly roleTypes = inject(RoleTypesService);
-  /** The Soci sidebar lists one filtered view per configured role (RB-21). */
+  private readonly activityTypes = inject(ActivityTypesService);
+  /** The Soci sidebar lists one filtered view per configured role (RB-21), Attività one per type. */
   protected readonly sidebarItems = computed(() => {
     const area = this.activeArea();
+    if (area.path === ACTIVITIES_AREA_PATH) {
+      this.activityTypes.ensureLoaded();
+      const types = this.activityTypes.active().map((type) => ({ label: type.plural_name, path: ACTIVITIES_AREA_PATH, queryParams: { type: type.code } }));
+      return [...area.children.slice(0, -1), ...types, ...area.children.slice(-1)];
+    }
     if (area.path !== PEOPLE_AREA_PATH) return area.children;
     this.roleTypes.ensureLoaded();
     const roles = this.roleTypes.active();
