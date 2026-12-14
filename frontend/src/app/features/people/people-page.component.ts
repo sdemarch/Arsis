@@ -14,7 +14,7 @@ import { PeopleService } from './people.service';
   imports: [FilterDropdownComponent, FormsModule, PageHeaderComponent, RouterLink],
   template: `
     <arsis-page-header eyebrow="Soci" title="Persone" description="Anagrafica unica di soci, musicanti, allievi e insegnanti.">
-      <div class="actions"><label class="button button--secondary">Importa Excel<input type="file" accept=".xlsx" (change)="importFile($event)" /></label><button class="button button--secondary" type="button" (click)="downloadTemplate()">Scarica modello</button><a class="button button--primary" routerLink="/people/new">＋ Nuova persona</a></div>
+      <div class="actions"><label class="button button--secondary">Importa Excel<input type="file" accept=".xlsx" (change)="importFile($event)" /></label><button class="button button--secondary" type="button" (click)="downloadTemplate()">Scarica modello</button><button class="button button--secondary" type="button" [disabled]="printing()" (click)="printRegister()">{{ printing() ? 'Preparazione…' : 'Stampa libro soci' }}</button><a class="button button--primary" routerLink="/people/new">＋ Nuova persona</a></div>
     </arsis-page-header>
 
     @if (importMessage()) { <p class="notice" role="status">{{ importMessage() }}</p> }
@@ -144,6 +144,29 @@ export class PeoplePageComponent {
 
   protected clearFilters(): void {
     this.updateQuery({ q: null, role: null, status: null });
+  }
+
+  protected readonly printing = signal(false);
+
+  /** Downloads the "Libro soci" PDF (current and former soci, every field). */
+  protected printRegister(): void {
+    this.printing.set(true);
+    this.importMessage.set(null);
+    this.peopleService.memberRegister().subscribe({
+      next: (file) => {
+        this.printing.set(false);
+        const url = URL.createObjectURL(file);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = 'libro-soci.pdf';
+        anchor.click();
+        URL.revokeObjectURL(url);
+      },
+      error: () => {
+        this.printing.set(false);
+        this.importMessage.set('Preparazione del libro soci non riuscita.');
+      },
+    });
   }
 
   protected downloadTemplate(): void {

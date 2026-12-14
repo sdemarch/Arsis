@@ -147,6 +147,11 @@ export class PeopleService {
     return this.http.post<PeopleImportResult>(`${API_URL}/people/import`, data);
   }
 
+  /** "Libro soci": everyone who holds or held the Socio role, with all fields, as a landscape PDF. */
+  memberRegister(): Observable<Blob> {
+    return this.http.get(`${API_URL}/people/register.pdf`, { responseType: 'blob' });
+  }
+
   peopleImportTemplate(): Observable<Blob> {
     return this.http.get(`${API_URL}/people/import/template`, { responseType: 'blob' });
   }

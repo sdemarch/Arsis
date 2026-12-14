@@ -15,6 +15,7 @@ from arsis.generated.schemas import (
     PersonUpdateDTO,
 )
 from arsis.people.family_service import FamilyService
+from arsis.people.register import build_register, register_pdf
 from arsis.people.schemas import (
     FamilyLinkRequest,
     FamilyMemberResponse,
@@ -103,6 +104,26 @@ def download_people_import_template(
         content=_service.build_import_template(session),
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": 'attachment; filename="modello-anagrafiche.xlsx"'},
+    )
+
+
+@router.get(
+    "/register.pdf",
+    response_class=Response,
+    responses={
+        **ERROR_RESPONSES,
+        200: {"content": {"application/pdf": {}}, "description": "Libro soci in PDF"},
+    },
+)
+def download_member_register(
+    session: Annotated[Session, Depends(get_database_session)],
+    _current_user: CurrentUser,
+) -> Response:
+    """Libro soci: current and former soci with all personal and registry fields."""
+    return Response(
+        content=register_pdf(build_register(session)),
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'attachment; filename="libro-soci.pdf"'},
     )
 
 
