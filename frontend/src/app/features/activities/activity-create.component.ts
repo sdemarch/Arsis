@@ -22,8 +22,17 @@ function isoWeekday(day: string): number {
   return ((new Date(year, month - 1, date).getDay() + 6) % 7) + 1;
 }
 
-/** Activities have a date only: each one is stored at local midnight with the browser's offset. */
-const localMidnight = (day: string): string => toOffsetIso(`${day}T00:00`);
+/** Sentinel option of the place picker that opens the inline "new place" form. */
+const NEW_PLACE = -1;
+
+interface PlaceDraft {
+  name: string;
+  address: string;
+  distance_km: number | null;
+  highway_cost: number | null;
+}
+
+const emptyPlace = (): PlaceDraft => ({ name: '', address: '', distance_km: null, highway_cost: null });
 
 @Component({
   selector: 'arsis-activity-create',
@@ -37,10 +46,32 @@ const localMidnight = (day: string): string => toOffsetIso(`${day}T00:00`);
         <label>Tipo
           <select name="type" [ngModel]="selectedType()" (ngModelChange)="type = $event" required>@for (t of types.options(); track t.code) {<option [value]="t.code">{{ t.name }}@if (t.archived_at) { (archiviata)}</option>}</select>
         </label>
-        <label>{{ repeat ? 'Prima data' : 'Data' }}<input name="startsDate" type="date" [(ngModel)]="startsDate" (ngModelChange)="dateChanged()" required /></label>
+        <div class="when">
+          <label>{{ repeat ? 'Prima data' : 'Data' }}<input name="startsDate" type="date" [(ngModel)]="startsDate" (ngModelChange)="dateChanged()" required /></label>
+          <label>Ora<input name="startsTime" type="time" [(ngModel)]="startsTime" required /></label>
+        </div>
         <label>Luogo
-          <select name="place" [(ngModel)]="placeId"><option [ngValue]="null">Nessun luogo</option>@for (p of places(); track p.id) {<option [ngValue]="p.id">{{ label(p) }}</option>}</select>
+          <select name="place" [ngModel]="addingPlace() ? newPlace : placeId" (ngModelChange)="placeChanged($event)">
+            <option [ngValue]="null">Nessun luogo</option>
+            @for (p of places(); track p.id) {<option [ngValue]="p.id">{{ label(p) }}</option>}
+            <option [ngValue]="newPlace">＋ Nuovo luogo…</option>
+          </select>
         </label>
+        @if (addingPlace()) {
+          <fieldset class="new-place" (keydown.enter)="$event.preventDefault(); savePlace()">
+            <legend>Nuovo luogo</legend>
+            <label class="wide">Nome<input [(ngModel)]="placeDraft.name" [ngModelOptions]="{ standalone: true }" maxlength="200" placeholder="Es. Santuario di Oropa" /></label>
+            <label class="wide">Indirizzo <small>(facoltativo)</small><input [(ngModel)]="placeDraft.address" [ngModelOptions]="{ standalone: true }" maxlength="500" /></label>
+            <label>Km andata e ritorno<input type="number" min="0" step="1" [(ngModel)]="placeDraft.distance_km" [ngModelOptions]="{ standalone: true }" placeholder="0" /></label>
+            <label>Pedaggio A/R (€)<input type="number" min="0" step="0.01" [(ngModel)]="placeDraft.highway_cost" [ngModelOptions]="{ standalone: true }" placeholder="0,00" /></label>
+            @if (placeError()) { <p class="error wide" role="alert">{{ placeError() }}</p> }
+            <div class="place-actions wide">
+              <button type="button" class="button button--secondary" (click)="cancelPlace()">Annulla</button>
+              <button type="button" class="button button--primary" (click)="savePlace()" [disabled]="savingPlace()">{{ savingPlace() ? 'Salvataggio…' : 'Aggiungi luogo' }}</button>
+            </div>
+            <p class="hint wide">Il luogo viene salvato subito tra i luoghi in Configurazioni e selezionato per questa attività.</p>
+          </fieldset>
+        }
         <label>Dettaglio luogo<input name="location" [(ngModel)]="location" placeholder="Es. piazza principale, palco nord" /></label>
         <label>Stato
           <select name="status" [(ngModel)]="status"><option value="planned">Pianificata</option><option value="confirmed">Confermata</option><option value="cancelled">Annullata</option></select>
@@ -88,7 +119,13 @@ const localMidnight = (day: string): string => toOffsetIso(`${day}T00:00`);
     form { display: grid; gap: var(--sp-4); }
     label { display: grid; gap: var(--sp-2); }
     input, select { padding: var(--sp-2); }
-    input[type=date] { cursor: pointer; }
+    input[type=date], input[type=time] { cursor: pointer; }
+    .when { display: grid; gap: var(--sp-4); grid-template-columns: 1fr 160px; }
+    .new-place { border: var(--border-thin) solid var(--border-default); border-radius: var(--radius-md); display: grid; gap: var(--sp-3) var(--sp-4); grid-template-columns: 1fr 1fr; margin: 0; padding: var(--sp-4); }
+    .new-place legend { font-weight: var(--weight-medium); padding: 0 var(--sp-1); }
+    .new-place .wide { grid-column: 1 / -1; }
+    .new-place small { color: var(--text-secondary); font-weight: normal; }
+    .place-actions { display: flex; gap: var(--sp-2); justify-content: flex-end; }
     .repeat { border: var(--border-thin) solid var(--border-subtle); border-radius: var(--radius-md); display: grid; gap: var(--sp-4); margin: 0; padding: var(--sp-4); }
     .check { align-items: center; display: flex; font-weight: var(--weight-medium); gap: var(--sp-2); }
     .rule { display: grid; gap: var(--sp-4); grid-template-columns: 1fr 1fr 1.2fr; }
@@ -104,12 +141,13 @@ const localMidnight = (day: string): string => toOffsetIso(`${day}T00:00`);
     .more { list-style: none; }
     .hint { color: var(--text-secondary); font-size: var(--text-sm); margin: 0; }
     .error { color: var(--color-danger); margin: 0; }
-    @media (max-width: 640px) { .rule { grid-template-columns: 1fr; } .preview ul { columns: 1; } }
+    @media (max-width: 640px) { .rule, .when, .new-place { grid-template-columns: 1fr; } .preview ul { columns: 1; } }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ActivityCreateComponent {
   private readonly service = inject(ActivitiesService);
+  private readonly placesApi = inject(PlacesService);
   private readonly router = inject(Router);
   protected readonly weekdays = WEEKDAYS;
   protected readonly label = placeLabel;
@@ -118,12 +156,19 @@ export class ActivityCreateComponent {
   protected readonly error = signal('');
   protected readonly preview = signal<SeriesPreview | null>(null);
   protected readonly previewError = signal('');
+  protected readonly newPlace = NEW_PLACE;
+  protected readonly addingPlace = signal(false);
+  protected readonly savingPlace = signal(false);
+  protected readonly placeError = signal('');
+  protected placeDraft = emptyPlace();
 
   protected title = '';
   protected readonly types = inject(ActivityTypesService);
   /** Chosen type code; until the user picks one, the first active type. */
   protected type: Activity['type'] = '';
   protected startsDate = '';
+  /** Local start time; midnight unless the user sets one. */
+  protected startsTime = '00:00';
   protected location = '';
   protected placeId: number | null = null;
   protected status: Activity['status'] = 'planned';
@@ -136,7 +181,7 @@ export class ActivityCreateComponent {
   private readonly ruleChanges = new Subject<void>();
 
   constructor() {
-    inject(PlacesService).list().subscribe({ next: (p) => this.places.set(p) });
+    this.placesApi.list().subscribe({ next: (p) => this.places.set(p) });
     // The backend owns the rule: every change asks it for the dates (debounced).
     this.ruleChanges
       .pipe(
@@ -178,17 +223,58 @@ export class ActivityCreateComponent {
     return new Intl.DateTimeFormat('it-IT', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }).format(new Date(year, month - 1, date));
   }
 
+  protected placeChanged(value: number | null): void {
+    if (value === NEW_PLACE) {
+      this.placeDraft = emptyPlace();
+      this.placeError.set('');
+      this.addingPlace.set(true);
+      return;
+    }
+    this.addingPlace.set(false);
+    this.placeId = value;
+  }
+
+  protected cancelPlace(): void {
+    this.addingPlace.set(false);
+    this.placeError.set('');
+  }
+
+  protected savePlace(): void {
+    const name = this.placeDraft.name.trim();
+    const km = Number(this.placeDraft.distance_km ?? 0);
+    const toll = Number(this.placeDraft.highway_cost ?? 0);
+    if (!name) { this.placeError.set('Indica il nome del luogo.'); return; }
+    if (!Number.isInteger(km) || km < 0) { this.placeError.set('I km devono essere un numero intero non negativo.'); return; }
+    if (!(toll >= 0)) { this.placeError.set('Il pedaggio non può essere negativo.'); return; }
+    this.savingPlace.set(true);
+    this.placesApi.create({ name, address: this.placeDraft.address.trim() || null, distance_km: km, highway_cost: toll.toFixed(2) }).subscribe({
+      next: (place) => {
+        this.places.update((list) => [...list, place].sort((a, b) => a.name.localeCompare(b.name, 'it')));
+        this.placeId = place.id;
+        this.savingPlace.set(false);
+        this.addingPlace.set(false);
+      },
+      error: (err: unknown) => { this.savingPlace.set(false); this.placeError.set(apiErrorMessage(err, 'Creazione del luogo non riuscita.')); },
+    });
+  }
+
+  /** The chosen local date and time, with the browser's UTC offset. */
+  private startsAt(day: string): string {
+    return toOffsetIso(`${day}T${this.startsTime || '00:00'}`);
+  }
+
   protected selectedType(): string {
     return this.type || (this.types.options()[0]?.code ?? '');
   }
 
   protected save(): void {
     if (!this.startsDate || !this.title.trim() || !this.selectedType()) return;
+    if (this.addingPlace()) { this.placeError.set('Aggiungi o annulla il nuovo luogo prima di creare l’attività.'); return; }
     const base = { title: this.title, type: this.selectedType(), location: this.location || null, place_id: this.placeId, status: this.status };
     this.error.set('');
     if (!this.repeat) {
       this.saving.set(true);
-      this.service.create({ ...base, starts_at: localMidnight(this.startsDate) }).subscribe({
+      this.service.create({ ...base, starts_at: this.startsAt(this.startsDate) }).subscribe({
         next: (a) => void this.router.navigate(['/activities', a.id]),
         error: (err: unknown) => { this.saving.set(false); this.error.set(apiErrorMessage(err, 'Creazione non riuscita.')); },
       });
@@ -198,7 +284,7 @@ export class ActivityCreateComponent {
     const recurrence = this.recurrence();
     if (!preview || !recurrence) return;
     this.saving.set(true);
-    this.service.createSeries({ ...base, starts_on: this.startsDate, recurrence, occurrences: preview.dates.map(localMidnight) }).subscribe({
+    this.service.createSeries({ ...base, starts_on: this.startsDate, recurrence, occurrences: preview.dates.map((day) => this.startsAt(day)) }).subscribe({
       next: (created) => void this.router.navigate(['/activities', created[0].id]),
       error: (err: unknown) => { this.saving.set(false); this.error.set(apiErrorMessage(err, 'Creazione della serie non riuscita.')); },
     });
