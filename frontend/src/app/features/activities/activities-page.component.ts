@@ -103,6 +103,7 @@ function shiftMonth(month: string, delta: number): string {
         <div class="toolbar__result">
           @if (selectedDay(); as day) { <button type="button" class="day-chip" (click)="selectDay(null)">{{ dayLabel(day) }} ×</button> }
           <span class="result-count">{{ filteredActivities().length }} attività</span>
+          <button type="button" class="button button--secondary sort-toggle" (click)="toggleOrder()" [attr.aria-label]="order() === 'desc' ? 'Ordinate dalla più recente: mostra dalla meno recente' : 'Ordinate dalla meno recente: mostra dalla più recente'">{{ order() === 'desc' ? 'Più recenti prima ↓' : 'Meno recenti prima ↑' }}</button>
           <button class="button button--secondary" type="button" [disabled]="!hasFilters()" (click)="clearFilters()">Azzera filtri</button>
         </div>
       </div>
@@ -143,6 +144,7 @@ function shiftMonth(month: string, delta: number): string {
     .result-count { color: var(--text-secondary); font-size: var(--text-sm); }
     .toolbar__result { align-items: center; display: flex; gap: var(--sp-3); }
     .toolbar__result .button:disabled { cursor: not-allowed; opacity: .5; }
+    .sort-toggle { white-space: nowrap; }
     .day-chip { background: var(--color-accent-soft); border: 0; border-radius: var(--radius-full); color: var(--color-accent-hover); cursor: pointer; font: inherit; font-size: var(--text-sm); padding: var(--sp-1) var(--sp-3); }
     .activity-layout { align-items: start; display: grid; gap: var(--sp-6); grid-template-columns: 1fr 320px; }
     .activity-feed { display: grid; gap: var(--sp-3); }
@@ -213,7 +215,17 @@ export class ActivitiesPageComponent {
   protected readonly calendarView = this.route.snapshot.routeConfig?.path === 'calendar';
   protected readonly refundsView = this.route.snapshot.routeConfig?.path === 'refunds';
 
-  private readonly response = toSignal(toObservable(computed(() => this.queryParams().get('q')?.trim() ?? '')).pipe(debounceTime(200), distinctUntilChanged(), switchMap((query) => this.activitiesService.list(query, 'starts_at'))), { initialValue: null });
+  /** Date order of the list, from `?order=desc`; oldest first by default. */
+  protected readonly order = computed<'asc' | 'desc'>(() => (this.queryParams().get('order') === 'desc' ? 'desc' : 'asc'));
+  // Sorted by the backend before paging, so "desc" loads the most recent activities.
+  private readonly response = toSignal(
+    toObservable(computed(() => ({ query: this.queryParams().get('q')?.trim() ?? '', order: this.order() }))).pipe(
+      debounceTime(200),
+      distinctUntilChanged((a, b) => a.query === b.query && a.order === b.order),
+      switchMap(({ query, order }) => this.activitiesService.list(query, order === 'desc' ? '-starts_at' : 'starts_at')),
+    ),
+    { initialValue: null },
+  );
   protected readonly activities = computed(() =>
     (this.response()?.items ?? []).map((activity) => ({ ...decorate(activity), typeLabel: this.types.label(activity.type), typeColor: this.types.color(activity.type) })),
   );
@@ -313,6 +325,11 @@ export class ActivitiesPageComponent {
 
   protected setYears(years: readonly string[]): void {
     this.updateQuery({ year: years.length ? [...years] : null });
+  }
+
+  protected toggleOrder(): void {
+    // Ascending is the default, so it is left out of the URL.
+    this.updateQuery({ order: this.order() === 'desc' ? null : 'desc' });
   }
 
   protected clearFilters(): void {
