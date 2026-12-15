@@ -1,6 +1,6 @@
 # Arsis — Stato
 
-_Aggiornato: 8 novembre 2026 · versione `0.1.0`, non ancora rilasciata_
+_Aggiornato: 15 dicembre 2026 · versione `0.1.0`, non ancora rilasciata_
 
 Cosa c'è oggi nell'applicazione. Cosa manca è in [TODO](TODO.md); i requisiti
 completi in [Specifica funzionale](SPECIFICA_FUNZIONALE.md).
@@ -32,7 +32,7 @@ completi in [Specifica funzionale](SPECIFICA_FUNZIONALE.md).
 
 | Ambito | Stato |
 |---|---|
-| Database | SQLite WAL, 14 changeset (`0001`–`0014`), modelli e DTO generati dallo schema |
+| Database | SQLite WAL, 21 changeset (`0001`–`0021`), modelli e DTO generati dallo schema |
 | API | convenzioni uniformi su errori, liste, versioni, request ID e audit ([Architettura §5](ARCHITETTURA.md#5-contratto-api)) |
 | Migrazioni | automatiche all'avvio senza Java, con backup e rifiuto dei database più recenti |
 | Salvataggi | export, verifica e import `.arsis-save` da Configurazioni, con modalità manutenzione e backup pre-import |
