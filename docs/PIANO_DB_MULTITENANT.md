@@ -1,6 +1,7 @@
 # Piano — Database multi-tenant su Neon PostgreSQL
 
-Stato: pianificato, non implementato. Dettaglia le fasi 1 e 2 di
+Stato: in corso — passi 1 e 2 completati (vedi [Ordine di lavoro](#ordine-di-lavoro)),
+il backend usa ancora SQLite. Dettaglia le fasi 1 e 2 di
 [Piano web SaaS](PIANO_WEB_SAAS.md) per la parte database.
 
 ## Contesto
@@ -236,19 +237,40 @@ controlla che il ruolo esista ed sia attivo, mentre la data la verifica il servi
 
 ## Ordine di lavoro
 
-1. **PostgreSQL locale**: database `arsis` e `arsis_test`, ruoli e grant;
-   `.env.example` con le due URL. Neon `dev` allineato allo stesso modo.
-2. **Baseline PG** (`changelog-pg` 0001 + 0002) applicata a `dev`; `verify_schema` PG.
-3. **Generatore** da PostgreSQL; modelli e DTO rigenerati.
+1. ✅ **Ruoli e database** — `scripts/pg_bootstrap.py`; profili `.env.local` e
+   `.env.neon-dev` (modello in `.env.example`).
+2. ✅ **Baseline PG** — `changelog-pg` 0001–0003 applicato con `scripts/liquibase_pg.py`
+   ovunque (vedi tabella sotto). Smoke test di isolamento superato in locale.
+   Resta da fare: `verify_schema` per PostgreSQL (rimandato al passo 7).
+3. ⏭ **Generatore** da PostgreSQL; modelli e DTO rigenerati. ← prossimo passo
 4. **Engine, contesto tenant, scope ORM**; app avviata con un'associazione fissa da
    configurazione, in modo da far girare API e test esistenti su PostgreSQL.
+   Primo uso reale del pooler Neon.
 5. **Provisioning, seed a due tenant, contatori per tenant.**
 6. **Identità**: membership, scelta e cambio associazione, `association_id` nel token
    e nella sessione di refresh, super-admin.
-7. **Suite di isolamento** e CI su branch Neon effimeri.
+7. **Suite di isolamento** (pytest, a partire dallo smoke test), `verify_schema` PG e CI.
 
 Ogni passo lascia `dev` utilizzabile; RLS è attiva fin dal passo 2, così le query
 senza scope emergono subito nei test invece che in produzione.
+
+### Stato degli ambienti (16 dicembre 2026)
+
+| Ambiente | Database | Ruoli | Changelog | Note |
+|---|---|---|---|---|
+| PostgreSQL locale 18.6 | `arsis`, `arsis_test` | `arsis_owner/app/platform` | 0001–0003 | profilo `.env.local` |
+| Neon `dev` (`br-withered-morning-bhr5dx8g`) | `arsis` | `arsis_owner/app/platform`, creati via SQL (nessuna appartenenza a `neon_superuser`) | 0001–0003 | profilo `.env.neon-dev`; online, senza dati |
+| Neon `production` | — | — | — | vuoto, non toccare finché lo schema non è stabile |
+
+Note operative emerse:
+
+- Liquibase 5 richiede Java 17+: impostare `ARSIS_JAVA_HOME` (il `JAVA_HOME` di
+  sistema può puntare a Java 8). Il driver JDBC PostgreSQL si installa con
+  `database\.lpm\lpm.exe install`.
+- `.env` è riscritto da `neon checkout`: verificare `NEON_BRANCH=dev` prima di lanciare
+  il bootstrap su Neon, che usa `DATABASE_URL_UNPOOLED` di `.env` come admin.
+- Su Neon l'admin non è superuser: il bootstrap gli concede `SET` (senza `INHERIT`) su
+  `arsis_owner` per assegnare la proprietà del database.
 
 ## Decisioni prese (16 dicembre 2026)
 

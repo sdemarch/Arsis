@@ -7,6 +7,7 @@
 | [Specifica funzionale](SPECIFICA_FUNZIONALE.md) | cosa deve fare il prodotto: requisiti, regole di business, criteri di accettazione |
 | [Architettura](ARCHITETTURA.md) | come è costruito e perché: decisioni, database, API, sicurezza, frontend, runtime |
 | [Piano web SaaS](PIANO_WEB_SAAS.md) | evoluzione prevista verso PostgreSQL e webapp multi-tenant |
+| [Piano database multi-tenant](PIANO_DB_MULTITENANT.md) | schema PostgreSQL condiviso, RLS, ambienti locale/Neon, avanzamento dei passi |
 | [Sviluppo locale](operations/sviluppo.md) | installare, inizializzare il database, avviare, aggiungere changeset |
 | [Rilascio Windows](operations/rilascio.md) | build, pubblicazione, collaudo e supporto dell'installer |
 | [Salvataggi e backup](operations/salvataggi.md) | formato `.arsis-save`, export/import, ripristino |

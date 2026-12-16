@@ -2,6 +2,8 @@
 
 Stato: pianificato, non implementato. Questo documento descrive la direzione futura;
 [Stato](STATO.md) e [Architettura](ARCHITETTURA.md) descrivono l'app attuale.
+La parte database delle fasi 1 e 2 è dettagliata, con il suo avanzamento, in
+[Piano database multi-tenant](PIANO_DB_MULTITENANT.md).
 
 ## Obiettivo e decisioni
 
