@@ -41,9 +41,27 @@ def application_root() -> Path:
     return PROJECT_ROOT
 
 
+DEFAULT_ENV_PROFILE = ".env.local"
+
+
+def environment_files() -> tuple[Path, Path]:
+    """Return the shared .env and the selected database profile, in load order.
+
+    .env holds shared app settings and the variables pulled by the Neon CLI
+    (`neon checkout`); the profile (.env.local by default, or ARSIS_ENV_FILE such as
+    .env.neon-dev) is loaded after it and wins. Real environment variables win over both.
+    """
+
+    selected = os.environ.get("ARSIS_ENV_FILE")
+    profile = PROJECT_ROOT / (selected or DEFAULT_ENV_PROFILE)
+    if selected and not profile.is_file():
+        raise RuntimeError(f"ARSIS_ENV_FILE points to a missing file: {profile}")
+    return PROJECT_ROOT / ".env", profile
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=PROJECT_ROOT / ".env",
+        env_file=environment_files(),
         env_file_encoding="utf-8",
         extra="ignore",
     )

@@ -14,6 +14,7 @@ from arsis.activities.recurrence import (
     occurrence_dates,
 )
 from arsis.activities.repository import ActivitiesRepository
+from arsis.activity_types.service import ActivityTypesService
 from arsis.audit.service import record_audit_event
 from arsis.core.database import transaction
 from arsis.core.errors import ConflictError, ImportValidationError, ResourceNotFoundError
@@ -80,10 +81,12 @@ class ActivitiesService:
         repository: ActivitiesRepository | None = None,
         participants: ParticipantsService | None = None,
         places: PlacesRepository | None = None,
+        types: ActivityTypesService | None = None,
     ) -> None:
         self._repository = repository or ActivitiesRepository()
         self._participants = participants or ParticipantsService()
         self._places = places or PlacesRepository()
+        self._types = types or ActivityTypesService()
 
     def list_activities(
         self,
@@ -118,6 +121,7 @@ class ActivitiesService:
         with transaction(session):
             values = data.model_dump()
             values["status"] = values["status"] or "planned"
+            self._types.require_active(session, values["type"])
             self._require_active_place(session, values.get("place_id"))
             activity = self._repository.add_activity(
                 session, Activity(**values, created_by=actor_id, updated_by=actor_id)
@@ -167,9 +171,11 @@ class ActivitiesService:
         current = self.get_activity(session, activity_id)
         if values.get("place_id") is not None and values["place_id"] != current.place_id:
             self._require_active_place(session, values["place_id"])
+        # An archived type stays on the activities that already have it.
+        if values.get("type") is not None and values["type"] != current.type:
+            self._types.require_active(session, values["type"])
         refund_change = any(
-            field in values and values[field] != getattr(current, field)
-            for field in _REFUND_FIELDS
+            field in values and values[field] != getattr(current, field) for field in _REFUND_FIELDS
         )
         needs_recalculation = refund_change and self._participants.has_recorded_attendance(
             session, activity_id=activity_id
@@ -235,6 +241,7 @@ class ActivitiesService:
         dates = [day.isoformat() for day in occurrence_dates(rule)]
         _check_occurrences(dates, occurrences)
         with transaction(session):
+            self._types.require_active(session, values["type"])
             self._require_active_place(session, values.get("place_id"))
             series = ActivitySeries(
                 frequency=rule.frequency,

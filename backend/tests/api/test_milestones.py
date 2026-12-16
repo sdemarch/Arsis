@@ -1,6 +1,5 @@
 """RB-19: milestones on attendance and reimbursements, reset per person keeping the excess."""
 
-import json
 from collections.abc import Iterator
 
 import pytest
@@ -11,8 +10,9 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from arsis.auth.service import bootstrap_first_responsible
 from arsis.core.database import get_database_session
-from arsis.generated.models import AppSetting, Base
+from arsis.generated.models import Base
 from arsis.main import create_app
+from tests.support import seed_activity_catalogue
 
 RULES = {
     "rehearsal": "2.00",
@@ -42,7 +42,13 @@ def app(tmp_path) -> Iterator[FastAPI]:
             display_name="Responsabile",
             password="correct horse battery staple",
         )
-        session.add(AppSetting(key="activities.refund_rules", value=json.dumps(RULES)))
+        seed_activity_catalogue(
+            session,
+            rehearsal=RULES["rehearsal"],
+            concert=RULES["concert"],
+            event=RULES["event"],
+            mileage=RULES["mileage"],
+        )
         session.commit()
 
     def override_session() -> Iterator[Session]:
@@ -93,9 +99,17 @@ def _attend(client: TestClient, kind: str, present: list[int], times: int = 1) -
         assert response.status_code == 200
 
 
-def _milestone(client: TestClient, name: str, metric: str, threshold: str) -> dict:
+def _milestone(
+    client: TestClient, name: str, metric: str, threshold: str, types: list[str] | None = None
+) -> dict:
     response = client.post(
-        "/api/v1/milestones", json={"name": name, "metric": metric, "threshold": threshold}
+        "/api/v1/milestones",
+        json={
+            "name": name,
+            "metric": metric,
+            "threshold": threshold,
+            "activity_types": types or [],
+        },
     )
     assert response.status_code == 201, response.text
     return response.json()
@@ -111,7 +125,7 @@ def test_new_milestone_counts_history_and_reset_keeps_excess(client: TestClient)
     anna, bruno = _person(client, "Anna"), _person(client, "Bruno")
     _attend(client, "rehearsal", [anna, bruno], times=3)
     _attend(client, "rehearsal", [anna], times=2)
-    milestone = _milestone(client, "Due prove", "rehearsal_count", "2")
+    milestone = _milestone(client, "Due prove", "attendance_count", "2", ["rehearsal"])
     assert milestone["threshold"] == "2.00"
 
     entry = _entry(client, milestone["id"])
@@ -149,25 +163,62 @@ def test_reimbursement_and_type_metrics(client: TestClient) -> None:
     _attend(client, "concert", [anna], times=2)  # 2 × 10 €
     _attend(client, "rehearsal", [anna], times=3)  # 3 × 2 €
     money = _milestone(client, "Cassa", "reimbursement_total", "25.50")
-    concerts = _milestone(client, "Concerti", "concert_count", "3")
-    total = _milestone(client, "Presenze", "attendance_count", "5")
+    _attend(client, "event", [anna], times=1)  # 1 × 5 €
+    concerts = _milestone(client, "Concerti", "attendance_count", "3", ["concert"])
+    # Several types add up; the order sent does not matter, the catalogue order is kept.
+    outdoor = _milestone(client, "Uscite", "attendance_count", "3", ["event", "concert"])
+    total = _milestone(client, "Presenze", "attendance_count", "6")
 
-    assert _entry(client, money["id"])["reached"][0]["progress"] == "26.00"
+    assert concerts["activity_types"] == ["concert"]
+    assert outdoor["activity_types"] == ["concert", "event"]
+    assert total["activity_types"] == []
+    assert _entry(client, money["id"])["reached"][0]["progress"] == "31.00"
     assert _entry(client, concerts["id"])["in_progress"][0]["remaining"] == "1.00"
+    assert _entry(client, outdoor["id"])["reached"][0]["times_reached"] == 1
     assert _entry(client, total["id"])["reached"][0]["times_reached"] == 1
+
+    # Narrowing the types recomputes progress from the whole history.
+    narrowed = client.patch(
+        f"/api/v1/milestones/{outdoor['id']}",
+        json={"version": outdoor["version"], "activity_types": ["event"]},
+    )
+    assert narrowed.status_code == 200, narrowed.text
+    assert narrowed.json()["version"] == outdoor["version"] + 1
+    assert _entry(client, outdoor["id"])["in_progress"][0]["progress"] == "1.00"
 
 
 def test_milestone_configuration_rules(client: TestClient) -> None:
     fractional = client.post(
         "/api/v1/milestones",
-        json={"name": "Prove", "metric": "rehearsal_count", "threshold": "2.5"},
+        json={"name": "Prove", "metric": "attendance_count", "threshold": "2.5"},
     )
     assert fractional.status_code == 422
 
-    created = _milestone(client, "Prove", "rehearsal_count", "10")
+    unknown_type = client.post(
+        "/api/v1/milestones",
+        json={
+            "name": "Gite",
+            "metric": "attendance_count",
+            "threshold": "1",
+            "activity_types": ["gita"],
+        },
+    )
+    assert unknown_type.status_code == 422
+    types_on_money = client.post(
+        "/api/v1/milestones",
+        json={
+            "name": "Cassa",
+            "metric": "reimbursement_total",
+            "threshold": "1",
+            "activity_types": ["concert"],
+        },
+    )
+    assert types_on_money.status_code == 422
+
+    created = _milestone(client, "Prove", "attendance_count", "10", ["rehearsal"])
     duplicate = client.post(
         "/api/v1/milestones",
-        json={"name": " prove ", "metric": "concert_count", "threshold": "1"},
+        json={"name": " prove ", "metric": "attendance_count", "threshold": "1"},
     )
     assert duplicate.status_code == 409
 
@@ -181,6 +232,8 @@ def test_milestone_configuration_rules(client: TestClient) -> None:
     )
     assert updated.status_code == 200
     assert updated.json()["threshold"] == "150.00"
+    # A reimbursement milestone counts every activity: its types are cleared.
+    assert updated.json()["activity_types"] == []
 
     archived = client.delete(
         f"/api/v1/milestones/{created['id']}", params={"version": updated.json()["version"]}
@@ -200,7 +253,7 @@ def _log(client: TestClient, **params: object) -> list[dict]:
 def test_achievement_log_follows_attendance_resets_and_undo(client: TestClient) -> None:
     """RB-20: each threshold covered is logged; resets close entries, undo reopens them."""
     anna = _person(client, "Anna")
-    milestone = _milestone(client, "Due prove", "rehearsal_count", "2")
+    milestone = _milestone(client, "Due prove", "attendance_count", "2", ["rehearsal"])
     assert _log(client) == []
 
     _attend(client, "rehearsal", [anna], times=2)  # reached while recording attendance
@@ -232,7 +285,7 @@ def test_achievement_log_follows_attendance_resets_and_undo(client: TestClient) 
 def test_achievements_revoked_when_progress_drops(client: TestClient) -> None:
     anna = _person(client, "Anna")
     _attend(client, "rehearsal", [anna], times=3)
-    milestone = _milestone(client, "Tre prove", "rehearsal_count", "3")
+    milestone = _milestone(client, "Tre prove", "attendance_count", "3", ["rehearsal"])
     assert len(_log(client, status="open")) == 1  # history counted at creation
 
     extra = client.post(

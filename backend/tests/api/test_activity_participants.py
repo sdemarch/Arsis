@@ -8,8 +8,9 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from arsis.auth.service import bootstrap_first_responsible
 from arsis.core.database import get_database_session
-from arsis.generated.models import AppSetting, Base
+from arsis.generated.models import Base
 from arsis.main import create_app
+from tests.support import seed_activity_catalogue
 
 
 @pytest.fixture
@@ -27,12 +28,7 @@ def activities_app(tmp_path) -> Iterator[FastAPI]:
             display_name="Responsabile",
             password="correct horse battery staple",
         )
-        session.add(
-            AppSetting(
-                key="activities.refund_rules",
-                value='{"rehearsal":"2.00","concert":"8.00","event":"5.00"}',
-            )
-        )
+        seed_activity_catalogue(session, rehearsal="2.00", concert="8.00", event="5.00")
         session.commit()
 
     def override_session() -> Iterator[Session]:
@@ -279,9 +275,7 @@ def test_refunds_are_calculated_from_present_attendance(activities_app: FastAPI)
             {
                 "person_id": anna,
                 "person_name": "Anna Bianchi",
-                "rehearsal": "2.00",
-                "concert": "8.00",
-                "event": "0.00",
+                "by_type": {"concert": "8.00", "rehearsal": "2.00"},
                 "mileage": "0.00",
                 "highway": "0.00",
                 "distance_km": 0,
@@ -290,9 +284,7 @@ def test_refunds_are_calculated_from_present_attendance(activities_app: FastAPI)
             {
                 "person_id": bruno,
                 "person_name": "Bruno Conti",
-                "rehearsal": "0.00",
-                "concert": "8.00",
-                "event": "0.00",
+                "by_type": {"concert": "8.00"},
                 "mileage": "0.00",
                 "highway": "0.00",
                 "distance_km": 0,

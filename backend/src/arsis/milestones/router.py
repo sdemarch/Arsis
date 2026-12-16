@@ -24,13 +24,15 @@ router = APIRouter(prefix="/api/v1/milestones", tags=["milestones"])
 _service = MilestonesService()
 
 
-def _response(milestone: Any) -> MilestoneResponse:
-    return MilestoneResponse.model_validate(milestone)
+def _response(session: Session, milestone: Any) -> MilestoneResponse:
+    return MilestoneResponse.model_validate(milestone).model_copy(
+        update={"activity_types": _service.activity_types_of(session, milestone)}
+    )
 
 
-def _board(entry: BoardEntry) -> MilestoneBoardResponse:
+def _board(session: Session, entry: BoardEntry) -> MilestoneBoardResponse:
     return MilestoneBoardResponse.model_validate(
-        {**entry, "milestone": _response(entry["milestone"])}
+        {**entry, "milestone": _response(session, entry["milestone"])}
     )
 
 
@@ -44,7 +46,7 @@ def list_milestones(
     milestones = list(_service.list_milestones(session, include_archived=include_archived))
     return build_page(
         [
-            _response(item)
+            _response(session, item)
             for item in milestones[pagination.offset : pagination.offset + pagination.page_size]
         ],
         total_items=len(milestones),
@@ -65,7 +67,7 @@ def get_board(
     current_user: CurrentUser,
 ) -> list[MilestoneBoardResponse]:
     _synced(session, current_user.id)
-    return [_board(entry) for entry in _service.board(session)]
+    return [_board(session, entry) for entry in _service.board(session)]
 
 
 @router.get(
@@ -100,7 +102,7 @@ def get_milestone(
     session: Annotated[Session, Depends(get_database_session)],
     _current_user: CurrentUser,
 ) -> MilestoneResponse:
-    return _response(_service.get_milestone(session, milestone_id))
+    return _response(session, _service.get_milestone(session, milestone_id))
 
 
 @router.post(
@@ -115,9 +117,13 @@ def create_milestone(
     current_user: CurrentUser,
 ) -> MilestoneResponse:
     return _response(
+        session,
         _service.create_milestone(
-            session, data=MilestoneCreateDTO(**payload.model_dump()), actor_id=current_user.id
-        )
+            session,
+            data=MilestoneCreateDTO(**payload.model_dump(exclude={"activity_types"})),
+            activity_types=payload.activity_types,
+            actor_id=current_user.id,
+        ),
     )
 
 
@@ -129,13 +135,17 @@ def update_milestone(
     current_user: CurrentUser,
 ) -> MilestoneResponse:
     return _response(
+        session,
         _service.update_milestone(
             session,
             milestone_id=milestone_id,
-            data=MilestoneUpdateDTO(**payload.model_dump(exclude={"version"}, exclude_unset=True)),
+            data=MilestoneUpdateDTO(
+                **payload.model_dump(exclude={"version", "activity_types"}, exclude_unset=True)
+            ),
+            activity_types=payload.activity_types,
             expected_version=payload.version,
             actor_id=current_user.id,
-        )
+        ),
     )
 
 
@@ -147,9 +157,10 @@ def archive_milestone(
     current_user: CurrentUser,
 ) -> MilestoneResponse:
     return _response(
+        session,
         _service.archive_milestone(
             session, milestone_id=milestone_id, expected_version=version, actor_id=current_user.id
-        )
+        ),
     )
 
 
@@ -163,12 +174,13 @@ def reset_milestone(
     current_user: CurrentUser,
 ) -> MilestoneBoardResponse:
     return _board(
+        session,
         _service.reset(
             session,
             milestone_id=milestone_id,
             person_ids=payload.person_ids,
             actor_id=current_user.id,
-        )
+        ),
     )
 
 
@@ -184,7 +196,8 @@ def undo_reset(
     current_user: CurrentUser,
 ) -> MilestoneBoardResponse:
     return _board(
+        session,
         _service.undo_reset(
             session, milestone_id=milestone_id, reset_id=reset_id, actor_id=current_user.id
-        )
+        ),
     )

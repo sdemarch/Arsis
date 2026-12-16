@@ -10,9 +10,7 @@ from arsis.settings.schemas import MileageRules, RefundRulesResponse
 def _calculator(rate: str = "0.25", pct: int = 10, cap: int = 4) -> ReimbursementCalculator:
     return ReimbursementCalculator(
         RefundRulesResponse(
-            rehearsal=Decimal("0"),
-            concert=Decimal("0"),
-            event=Decimal("0"),
+            amounts={},
             mileage=MileageRules(
                 rate_per_km=Decimal(rate), passenger_bonus_pct=pct, max_bonus_passengers=cap
             ),

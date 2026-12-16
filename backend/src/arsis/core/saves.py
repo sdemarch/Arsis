@@ -88,8 +88,7 @@ def create_save(
                     for file_path in attachment_files:
                         archive.write(
                             file_path,
-                            PurePosixPath("attachments")
-                            / file_path.relative_to(attachment_root),
+                            PurePosixPath("attachments") / file_path.relative_to(attachment_root),
                         )
             os.replace(temporary_archive, target)
         except OSError as exc:

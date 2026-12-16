@@ -33,9 +33,7 @@ def get_current_user(
 
     user = session.get(User, user_id)
     if user is None or not user.is_active or user.archived_at is not None:
-        raise UnauthorizedError(
-            "Access token non valido o scaduto", code="INVALID_ACCESS_TOKEN"
-        )
+        raise UnauthorizedError("Access token non valido o scaduto", code="INVALID_ACCESS_TOKEN")
     session.expunge(user)
     session.rollback()
     return user

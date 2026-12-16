@@ -15,6 +15,7 @@ from arsis.generated.schemas import (
     PersonUpdateDTO,
 )
 from arsis.people.family_service import FamilyService
+from arsis.people.register import build_register, register_pdf
 from arsis.people.schemas import (
     FamilyLinkRequest,
     FamilyMemberResponse,
@@ -54,13 +55,9 @@ def list_people(
         str | None, Query(max_length=50, description="Solo chi ha il ruolo attivo")
     ] = None,
 ) -> Page[PersonResponse]:
-    sort_spec = parse_sort(
-        sort, allowed_fields=_PERSON_SORT_FIELDS, default_field="last_name"
-    )
+    sort_spec = parse_sort(sort, allowed_fields=_PERSON_SORT_FIELDS, default_field="last_name")
     people = list(
-        _service.list_people(
-            session, search=q, include_archived=include_archived, role=role
-        )
+        _service.list_people(session, search=q, include_archived=include_archived, role=role)
     )
     people.sort(
         key=lambda person: (
@@ -110,6 +107,26 @@ def download_people_import_template(
     )
 
 
+@router.get(
+    "/register.pdf",
+    response_class=Response,
+    responses={
+        **ERROR_RESPONSES,
+        200: {"content": {"application/pdf": {}}, "description": "Libro soci in PDF"},
+    },
+)
+def download_member_register(
+    session: Annotated[Session, Depends(get_database_session)],
+    _current_user: CurrentUser,
+) -> Response:
+    """Libro soci: current and former soci with all personal and registry fields."""
+    return Response(
+        content=register_pdf(build_register(session)),
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'attachment; filename="libro-soci.pdf"'},
+    )
+
+
 @router.post("/import", response_model=PeopleImportResponse, responses=ERROR_RESPONSES)
 async def import_people(
     file: Annotated[UploadFile, File(description="File Excel .xlsx delle anagrafiche")],
@@ -118,6 +135,7 @@ async def import_people(
 ) -> PeopleImportResponse:
     if not file.filename or not file.filename.lower().endswith(".xlsx"):
         from arsis.core.errors import ImportValidationError
+
         raise ImportValidationError("Caricare un file con estensione .xlsx")
     return PeopleImportResponse(
         processed_rows=_service.import_excel(

@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import shutil
 import sqlite3
 import sys
@@ -131,3 +132,53 @@ def test_held_lock_stops_the_migration(tmp_path: Path) -> None:
 
     with pytest.raises(MigrationError, match="in corso"):
         migrate(database, CHANGELOG, backups_dir=tmp_path / "backups")
+
+
+def test_activity_types_changeset_keeps_activities_rules_and_milestones(tmp_path: Path) -> None:
+    names = sorted(path.name for path in (CHANGELOG / "changes").glob("*.sql"))
+    before = names[: names.index("0021-activity-types.sql")]
+    database = tmp_path / "arsis.db"
+    migrate(database, _changelog_copy(tmp_path / "old", before), backups_dir=tmp_path / "b")
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.executemany(
+            "INSERT INTO activities (id, type, title, starts_at) VALUES (?, ?, ?, ?)",
+            [(1, "concert", "Concerto", "2026-05-01T21:00"), (2, "event", "Sfilata", "2026-06-01")],
+        )
+        connection.execute(
+            "INSERT INTO activity_participants (activity_id, person_id, source) "
+            "VALUES (1, (SELECT 1), 'manual')"
+        )
+        connection.executemany(
+            "INSERT INTO milestones (id, name, metric, threshold) VALUES (?, ?, ?, ?)",
+            [(1, "Prove", "rehearsal_count", 10), (2, "Cassa", "reimbursement_total", 50)],
+        )
+        connection.execute(
+            "UPDATE app_settings SET value = "
+            '\'{"rehearsal":"2.00","concert":"8.00","event":"5.00"}\' '
+            "WHERE key = 'activities.refund_rules'"
+        )
+
+    migrate(database, CHANGELOG, backups_dir=tmp_path / "backups")
+
+    assert _rows(database, "SELECT id, type FROM activities ORDER BY id") == [
+        (1, "concert"),
+        (2, "event"),
+    ]
+    assert _rows(database, "SELECT COUNT(*) FROM activity_participants") == [(1,)]
+    assert _rows(database, "SELECT id, metric FROM milestones ORDER BY id") == [
+        (1, "attendance_count"),
+        (2, "reimbursement_total"),
+    ]
+    assert _rows(database, "SELECT * FROM milestone_activity_types") == [(1, "rehearsal")]
+    rules = _rows(database, "SELECT value FROM app_settings WHERE key = 'activities.refund_rules'")
+    assert json.loads(str(rules[0][0])) == {
+        "amounts": {"rehearsal": "2.00", "concert": "8.00", "event": "5.00"},
+        # Saved before 0010: the former default (mileage on processions) is kept.
+        "mileage": {"enabled_types": ["event"]},
+    }
+    with closing(sqlite3.connect(database)) as connection:
+        connection.execute("PRAGMA foreign_keys = ON")
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                "INSERT INTO activities (type, title, starts_at) VALUES ('gita', 'X', '2026-01-01')"
+            )

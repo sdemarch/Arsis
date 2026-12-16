@@ -15,6 +15,7 @@ from collections.abc import Sequence
 from decimal import Decimal
 from typing import Any, TypedDict
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from arsis.activities.participants_repository import ParticipantsRepository
@@ -24,18 +25,19 @@ from arsis.core.database import transaction
 from arsis.core.errors import ConflictError, ImportValidationError, ResourceNotFoundError
 from arsis.core.time import utc_now_iso
 from arsis.core.versioning import update_versioned
-from arsis.generated.models import Milestone, MilestoneAchievement, MilestoneReset, Person
+from arsis.generated.models import (
+    ActivityType,
+    Milestone,
+    MilestoneAchievement,
+    MilestoneReset,
+    Person,
+)
 from arsis.generated.schemas import MilestoneCreateDTO, MilestoneUpdateDTO
 from arsis.milestones.repository import MilestonesRepository
 from arsis.milestones.schemas import COUNT_METRICS
 
 _ONE = Decimal(1)
 _ZERO = Decimal(0)
-_TYPE_METRICS = {
-    "rehearsal": "rehearsal_count",
-    "concert": "concert_count",
-    "event": "event_count",
-}
 
 
 class ProgressRow(TypedDict):
@@ -76,6 +78,14 @@ class _Totals:
     def __init__(self) -> None:
         self.names: dict[int, str] = {}
         self.values: dict[int, dict[str, Decimal]] = defaultdict(lambda: defaultdict(Decimal))
+        self.by_type: dict[int, dict[str, Decimal]] = defaultdict(lambda: defaultdict(Decimal))
+
+    def value(self, person_id: int, metric: str, activity_types: frozenset[str]) -> Decimal:
+        """A person's lifetime value of a metric; attendance limited to ``activity_types``."""
+        if metric in COUNT_METRICS and activity_types:
+            counts = self.by_type[person_id]
+            return sum((counts[code] for code in activity_types), _ZERO)
+        return self.values[person_id][metric]
 
 
 def progress_of(total: Decimal, consumed: Decimal, threshold: Decimal) -> tuple[Decimal, int]:
@@ -106,18 +116,30 @@ class MilestonesService:
             raise ResourceNotFoundError("Obiettivo", milestone_id)
         return milestone
 
+    def activity_types_of(self, session: Session, milestone: Milestone) -> list[str]:
+        """Codes of the activity types a milestone counts, in catalogue order."""
+        codes = self._repository.activity_types(session, [milestone.id]).get(milestone.id)
+        return self._types_in_order(session, codes or frozenset())
+
     def create_milestone(
-        self, session: Session, *, data: MilestoneCreateDTO, actor_id: int
+        self,
+        session: Session,
+        *,
+        data: MilestoneCreateDTO,
+        activity_types: Sequence[str] = (),
+        actor_id: int,
     ) -> Milestone:
         values = data.model_dump(exclude_none=True)
         values["name"] = values["name"].strip()
         values["threshold"] = money(values["threshold"])
         _check_threshold(values["metric"], values["threshold"])
         with transaction(session):
+            self._check_activity_types(session, values["metric"], activity_types)
             self._require_unique_name(session, values["name"])
             milestone = Milestone(**values, created_by=actor_id, updated_by=actor_id)
             session.add(milestone)
             session.flush()
+            self._repository.set_activity_types(session, milestone.id, activity_types)
             record_audit_event(
                 session,
                 action="milestone.created",
@@ -135,9 +157,11 @@ class MilestonesService:
         *,
         milestone_id: int,
         data: MilestoneUpdateDTO,
+        activity_types: Sequence[str] | None = None,
         expected_version: int,
         actor_id: int,
     ) -> Milestone:
+        """``activity_types`` None leaves them unchanged; a reimbursement metric clears them."""
         values: dict[str, Any] = data.model_dump(exclude_unset=True)
         for required in ("name", "metric", "threshold"):
             if required in values and values[required] is None:
@@ -149,9 +173,20 @@ class MilestonesService:
             _check_threshold(
                 values.get("metric", current.metric), values.get("threshold", current.threshold)
             )
+            metric = values.get("metric", current.metric)
+            if metric not in COUNT_METRICS:
+                activity_types = []
+            if activity_types is not None:
+                self._check_activity_types(session, metric, activity_types)
             if "name" in values:
                 values["name"] = values["name"].strip()
                 self._require_unique_name(session, values["name"], exclude_id=milestone_id)
+            if activity_types is not None:
+                before = self._repository.activity_types(session, [milestone_id])
+                if before.get(milestone_id, frozenset()) != frozenset(activity_types):
+                    self._repository.set_activity_types(session, milestone_id, activity_types)
+                    # The version still moves, so other editors see the change.
+                    values.setdefault("updated_at", utc_now_iso())
             self._update(session, milestone_id, values, expected_version, actor_id, "updated")
             self.sync_achievements(session, actor_id=actor_id)
             return self.get_milestone(session, milestone_id)
@@ -183,11 +218,17 @@ class MilestonesService:
         ]
         ids = [milestone.id for milestone in milestones]
         totals = self._totals(session)
+        scopes = self._repository.activity_types(session, ids)
         resets = self._resets_by_key(session, ids)
         first_open: dict[tuple[int, int], str] = {}
         for row in self._repository.open_achievements(session, milestone_ids=ids):
             first_open.setdefault((row.milestone_id, row.person_id), row.reached_at)
-        return [self._entry(milestone, totals, resets, first_open) for milestone in milestones]
+        return [
+            self._entry(
+                milestone, totals, scopes.get(milestone.id, frozenset()), resets, first_open
+            )
+            for milestone in milestones
+        ]
 
     def achievements(
         self,
@@ -216,6 +257,7 @@ class MilestonesService:
             return 0
         ids = [milestone.id for milestone in milestones]
         totals = self._totals(session)
+        scopes = self._repository.activity_types(session, ids)
         resets = self._resets_by_key(session, ids)
         open_rows: dict[tuple[int, int], list[MilestoneAchievement]] = {}
         for row in self._repository.open_achievements(session, milestone_ids=ids):
@@ -229,7 +271,8 @@ class MilestonesService:
                 consumed = sum((r.consumed for r in own_resets.get(person_id, [])), _ZERO)
                 # People no longer active (or with no attendance left) cover nothing.
                 active = person_id in totals.names
-                total = totals.values[person_id][milestone.metric] if active else _ZERO
+                scope = scopes.get(milestone.id, frozenset())
+                total = totals.value(person_id, milestone.metric, scope) if active else _ZERO
                 progress, times = progress_of(total, consumed, milestone.threshold)
                 current = open_rows.get((milestone.id, person_id), [])
                 for _ in range(times - len(current)):
@@ -279,6 +322,9 @@ class MilestonesService:
             ):
                 open_rows.setdefault(achievement.person_id, []).append(achievement)
             totals = self._totals(session)
+            scope = self._repository.activity_types(session, [milestone.id]).get(
+                milestone.id, frozenset()
+            )
             resets = self._resets_by_key(session, [milestone.id]).get(milestone.id, {})
             for person_id in dict.fromkeys(person_ids):
                 if person_id not in totals.names:
@@ -286,7 +332,7 @@ class MilestonesService:
                         "La persona non è attiva in anagrafica", details={"person_id": person_id}
                     )
                 consumed = sum((r.consumed for r in resets.get(person_id, [])), _ZERO)
-                total = totals.values[person_id][milestone.metric]
+                total = totals.value(person_id, milestone.metric, scope)
                 progress, times = progress_of(total, consumed, milestone.threshold)
                 if times < 1:
                     raise ConflictError(
@@ -360,9 +406,7 @@ class MilestonesService:
             totals.names[person.id] = f"{person.first_name} {person.last_name}"
             values = totals.values[person.id]
             values["attendance_count"] += _ONE
-            type_metric = _TYPE_METRICS.get(activity.type)
-            if type_metric is not None:
-                values[type_metric] += _ONE
+            totals.by_type[person.id][activity.type] += _ONE
             values["reimbursement_total"] += ReimbursementBreakdown.of(participant).total
         return totals
 
@@ -379,6 +423,7 @@ class MilestonesService:
         self,
         milestone: Milestone,
         totals: _Totals,
+        scope: frozenset[str],
         resets: dict[int, dict[int, list[MilestoneReset]]],
         first_open: dict[tuple[int, int], str],
     ) -> BoardEntry:
@@ -388,7 +433,7 @@ class MilestonesService:
         for person_id, name in totals.names.items():
             person_resets = own.get(person_id, [])
             consumed = sum((r.consumed for r in person_resets), _ZERO)
-            total = totals.values[person_id][milestone.metric]
+            total = totals.value(person_id, milestone.metric, scope)
             progress, times = progress_of(total, consumed, milestone.threshold)
             if progress <= 0 and not person_resets:
                 continue
@@ -415,6 +460,35 @@ class MilestonesService:
         if milestone is None:
             raise ResourceNotFoundError("Obiettivo", milestone_id)
         return milestone
+
+    @staticmethod
+    def _types_in_order(session: Session, codes: frozenset[str]) -> list[str]:
+        if not codes:
+            return []
+        return list(
+            session.scalars(
+                select(ActivityType.code)
+                .where(ActivityType.code.in_(codes))
+                .order_by(ActivityType.display_order, ActivityType.id)
+            )
+        )
+
+    @staticmethod
+    def _check_activity_types(session: Session, metric: str, codes: Sequence[str]) -> None:
+        if not codes:
+            return
+        if metric not in COUNT_METRICS:
+            raise ImportValidationError(
+                "Le tipologie di attività si indicano solo per gli obiettivi sulle presenze"
+            )
+        known = set(
+            session.scalars(select(ActivityType.code).where(ActivityType.code.in_(set(codes))))
+        )
+        unknown = sorted(set(codes) - known)
+        if unknown:
+            raise ImportValidationError(
+                "Tipologie di attività sconosciute", details={"activity_types": unknown}
+            )
 
     def _require_unique_name(
         self, session: Session, name: str, *, exclude_id: int | None = None

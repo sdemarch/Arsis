@@ -1,33 +1,109 @@
 # Arsis
 
-Monorepo dell'MVP gestionale Arsis, organizzato come applicazione on-premise monolitica con frontend Angular, API FastAPI, database SQLite locale e migrazioni Liquibase standalone.
+Monorepo del gestionale Arsis per associazioni musicali, in evoluzione verso una
+**webapp multi-tenant**: frontend Angular, API FastAPI e database PostgreSQL gestito
+da Neon, con schema versionato tramite Liquibase.
+
+## Infrastruttura
+
+| Componente | Tecnologia | Hosting |
+|---|---|---|
+| Frontend | SPA Angular standalone | Vercel (proxy `/api/*` verso il backend) |
+| API | FastAPI modulare sotto `/api/v1` | Railway |
+| Database | PostgreSQL 18, schema condiviso multi-tenant con RLS | Neon (`production`, `dev`) |
+| Migrazioni | Liquibase 5, changelog `database/changelog-pg/` | eseguite come fase separata del rilascio |
+
+Ogni dato di dominio porta `association_id`; l'isolamento tra associazioni è
+garantito da chiavi esterne composte e da row-level security PostgreSQL, oltre che
+dallo scope applicativo. L'app si collega con ruoli distinti:
+
+- `arsis_app`: API, solo DML e soggetto a RLS (su Neon tramite host `-pooler`);
+- `arsis_platform`: provisioning e operazioni di super-admin;
+- `arsis_owner`: proprietario dello schema, usato solo da Liquibase e dalla
+  generazione dei modelli (connessione diretta).
+
+Dettagli in [Piano web SaaS](docs/PIANO_WEB_SAAS.md) e
+[Piano database multi-tenant](docs/PIANO_DB_MULTITENANT.md).
+
+### Stato della transizione
+
+- ✅ Ruoli, database e changelog PostgreSQL 0001–0003 applicati su PostgreSQL locale
+  (`arsis`, `arsis_test`) e sul branch Neon `dev`.
+- ⏭ Prossimo passo: generatore di modelli SQLAlchemy/DTO da PostgreSQL.
+- ⏳ **Il backend usa ancora SQLite** finché engine, contesto tenant e scope ORM non
+  saranno portati su PostgreSQL. Deploy Vercel/Railway non ancora configurati.
+- Runtime locale, installer Windows ed export `.arsis-save` sono in dismissione e
+  verranno rimossi a transizione completata.
 
 ## Struttura
 
 - `frontend/`: SPA Angular standalone, suddivisa per aree funzionali.
 - `backend/`: API FastAPI modulare sotto `/api/v1`.
-- `database/`: changelog Liquibase e dipendenze dichiarate del driver SQLite.
-- `docs/`: stato, TODO, specifica, architettura e procedure operative ([indice](docs/README.md)).
-- `scripts/`: comandi di supporto allo sviluppo.
+- `database/`: changelog Liquibase PostgreSQL (`changelog-pg/`, attivo) e SQLite
+  (`changelog/`, congelato), dipendenze dei driver JDBC.
+- `docs/`: stato, TODO, specifica, architettura, piani e procedure operative
+  ([indice](docs/README.md)).
+- `scripts/`: comandi di supporto a sviluppo, bootstrap e migrazioni.
+- `neon.ts`, `package.json`: configurazione del progetto Neon per la CLI
+  (`neon checkout`; i nuovi branch scadono dopo 7 giorni).
 
-## Stile dell'interfaccia
+## Configurazione e ambienti
 
-Colori, font, spaziature, raggi, ombre e transizioni si modificano in un solo punto:
+Le impostazioni si leggono da file non versionati, con modello in `.env.example`:
 
-`frontend/src/styles/tokens.css`
+| File | Contenuto |
+|---|---|
+| `.env` | impostazioni comuni dell'app e variabili scritte da `neon checkout` |
+| `.env.local` | profilo predefinito: PostgreSQL locale |
+| `.env.neon-dev` | profilo per il branch Neon `dev` |
 
-I componenti non contengono colori di brand hardcoded. La palette dei corsi è invece un dato applicativo e si trova in `frontend/src/app/core/config/course-colors.ts`.
+Il profilo viene caricato dopo `.env` e lo sovrascrive. Per usare Neon `dev` nella
+sessione corrente:
+
+```powershell
+$env:ARSIS_ENV_FILE = ".env.neon-dev"
+```
+
+Variabili principali: `DATABASE_URL`, `PLATFORM_DATABASE_URL`,
+`MIGRATION_DATABASE_URL`, `TEST_DATABASE_URL`. Su Neon usare sempre
+`sslmode=require` e `channel_binding=require`. Le password restano in `.env*` locali
+e nei segreti di Railway/CI, mai nel repository.
+
+## Database PostgreSQL
+
+Prerequisiti: PostgreSQL 18 in locale (stessa major di Neon), Python 3.14,
+Liquibase 5 e Java 17 o superiore.
+
+```powershell
+# una volta per server: ruoli arsis_owner/app/platform e database arsis, arsis_test
+$env:PG_ADMIN_URL = "postgresql://postgres:...@localhost:5432/postgres"
+py -3.14 .\scripts\pg_bootstrap.py
+
+# driver JDBC e migrazioni
+.\database\.lpm\lpm.exe install
+$env:ARSIS_JAVA_HOME = "C:\Program Files\Eclipse Adoptium\jdk-21..."
+py -3.14 .\scripts\liquibase_pg.py update
+```
+
+`liquibase_pg.py` passa URL e credenziali del profilo selezionato a Liquibase tramite
+variabili d'ambiente. Lo schema si modifica solo con nuovi changeset additivi in
+`database/changelog-pg/`, mai con DDL manuale da console Neon. Prima di eseguire il
+bootstrap su Neon verificare che `.env` punti al branch giusto (`NEON_BRANCH=dev`):
+`production` non si tocca finché lo schema non è stabile. Altri dettagli in
+[database/README.md](database/README.md).
 
 ## Avvio in sviluppo
+
+Finché il backend non è migrato a PostgreSQL, l'app si avvia sul database SQLite
+locale.
 
 Prerequisiti: Python 3.14, Node.js 24, Liquibase 5 e Java 17 o superiore.
 
 1. Copiare `.env.example` in `.env`.
-2. Inizializzare o aggiornare il database: `.\scripts\init-db.ps1`. Il comando applica
-   Liquibase e rigenera anche modelli SQLAlchemy e DTO Pydantic.
-3. Per caricare i dati dimostrativi usati dalle schermate Angular, eseguire
-   `.\scripts\seed-dev.ps1`. Il comando è idempotente ed è consentito
-   soltanto negli ambienti locali, di sviluppo e test.
+2. Inizializzare o aggiornare il database SQLite: `.\scripts\init-db.ps1`. Il comando
+   applica Liquibase e rigenera anche modelli SQLAlchemy e DTO Pydantic.
+3. Per i dati dimostrativi eseguire `.\scripts\seed-dev.ps1` (idempotente, consentito
+   solo negli ambienti locali, di sviluppo e test).
 4. Installare le dipendenze backend e frontend:
 
    ```powershell
@@ -43,52 +119,45 @@ Prerequisiti: Python 3.14, Node.js 24, Liquibase 5 e Java 17 o superiore.
    ./run-local.sh
    ```
 
-   Su Windows, senza una distribuzione WSL, usare l'equivalente PowerShell:
+   Su Windows, senza WSL:
 
    ```powershell
    .\run-local.ps1
-   ```
-
-   Se un'altra applicazione usa le porte predefinite, sceglierne di libere;
-   il proxy frontend seguirà automaticamente il backend selezionato:
-
-   ```powershell
+   # porte alternative; il proxy frontend segue il backend selezionato
    .\run-local.ps1 -BackendPort 8010 -FrontendPort 4210
    ```
 
-Endpoint di controllo: `http://localhost:8000/health/live` e `http://localhost:8000/health/ready`.
+Endpoint di controllo (usati anche da Railway): `http://localhost:8000/health/live`
+e `http://localhost:8000/health/ready`.
 
-Quando si aggiunge un changeset Liquibase non serve propagare manualmente colonne e
-tabelle nel backend: rieseguendo `.\scripts\init-db.ps1` vengono aggiornati i file in
-`backend/src/arsis/generated/`. Il controllo
-`py -3.14 .\scripts\generate_backend_schema.py --check` segnala eventuali disallineamenti.
+Il frontend chiama sempre `/api/v1` sul proprio origin: in sviluppo tramite
+`frontend/proxy.conf.json`, in produzione tramite il proxy Vercel.
 
-## Runtime locale
+## Stile dell'interfaccia
 
-Per provare il processo unico previsto per l'installazione locale, compilare
-Angular e usare il runtime integrato:
+Colori, font, spaziature, raggi, ombre e transizioni si modificano in un solo punto:
 
-```bash
-ARSIS_MODE=runtime ./run-local.sh
-```
+`frontend/src/styles/tokens.css`
 
-Il runtime serve API e SPA dallo stesso processo su `127.0.0.1:8765`, applica da
-solo le migrazioni mancanti (con backup preventivo) e, su un database vuoto, fa
-creare il primo responsabile dalla pagina di accesso. In un exe i dati non
-vengono inclusi nel bundle: senza `ARSIS_DATA_DIR` usano `%LOCALAPPDATA%\Arsis`.
-Il database resta sul disco locale ed è aperto esclusivamente dal backend.
+I componenti non contengono colori di brand hardcoded. La palette dei corsi è invece
+un dato applicativo e si trova in `frontend/src/app/core/config/course-colors.ts`.
 
-`arsis-migrate` applica le stesse migrazioni senza Java né Liquibase; in
-sviluppo `init-db.ps1` resta il comando di riferimento perché rigenera anche
-modelli e DTO.
+## Controlli
 
-## Rilascio e controlli
+Ogni pull request esegue `.github/workflows/ci.yml`: Ruff, mypy, pytest, database
+creato dal changelog e confrontato con i modelli generati, build Angular. È prevista
+l'estensione a PostgreSQL (migrazioni da zero, test di isolamento tra tenant).
 
-- Eseguibile e installer Windows: `.\scripts\build-windows.ps1`, dettagli in
-  [Rilascio Windows](docs/operations/rilascio.md).
-- Ogni pull request esegue `.github/workflows/ci.yml`: Ruff, mypy, pytest,
-  database creato dal changelog e confrontato con i modelli generati, build
-  Angular.
+## Funzioni in dismissione
+
+Restano nel codice solo fino al completamento della transizione:
+
+- runtime locale a processo unico (`ARSIS_MODE=runtime ./run-local.sh`);
+- eseguibile e installer Windows (`.\scripts\build-windows.ps1`,
+  [Rilascio Windows](docs/operations/rilascio.md));
+- export/import `.arsis-save` ([Salvataggi e backup](docs/operations/salvataggi.md)).
+  Sulla webapp backup e ripristino sono affidati a Neon (ripristino a un punto nel
+  tempo) e a `pg_dump`/`pg_restore`.
 
 ## Documenti di riferimento
 
@@ -96,7 +165,7 @@ modelli e DTO.
 - [Stato](docs/STATO.md) e [TODO](docs/TODO.md)
 - [Specifica funzionale](docs/SPECIFICA_FUNZIONALE.md)
 - [Architettura](docs/ARCHITETTURA.md)
+- [Piano web SaaS](docs/PIANO_WEB_SAAS.md)
+- [Piano database multi-tenant](docs/PIANO_DB_MULTITENANT.md)
 - [Sviluppo locale](docs/operations/sviluppo.md)
-- [Rilascio Windows](docs/operations/rilascio.md)
-- [Salvataggi e backup](docs/operations/salvataggi.md)
 - [Design tokens v1.1](docs/riferimenti/design-tokens.md)

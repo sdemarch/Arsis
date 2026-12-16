@@ -1,5 +1,32 @@
 # Database Arsis
 
+## PostgreSQL (webapp multi-tenant)
+
+Lo schema PostgreSQL vive in `changelog-pg/` ed è descritto in
+[Piano database multi-tenant](../docs/PIANO_DB_MULTITENANT.md). Il changelog SQLite
+più sotto è congelato.
+
+Profili di connessione (non versionati, modello in `.env.example`): `.env.local`
+per PostgreSQL locale (predefinito), `.env.neon-dev` per il branch Neon `dev`,
+selezionato con `$env:ARSIS_ENV_FILE = ".env.neon-dev"`.
+
+```powershell
+# una volta per server: ruoli e database
+$env:PG_ADMIN_URL = "postgresql://postgres:...@localhost:5432/postgres"
+py -3.14 .\scripts\pg_bootstrap.py
+
+# driver JDBC (liquibase.json) e migrazioni; Liquibase 5 richiede Java 17+
+.\database\.lpm\lpm.exe install
+$env:ARSIS_JAVA_HOME = "C:\Program Files\Eclipse Adoptium\jdk-21.0.12.101-hotspot"
+py -3.14 .\scripts\liquibase_pg.py update
+py -3.14 .\scripts\liquibase_pg.py update --url-var TEST_MIGRATION_DATABASE_URL
+```
+
+`liquibase_pg.py` passa URL e credenziali del profilo a Liquibase tramite variabili
+d'ambiente: nessuna password in file di proprietà o nella cronologia dei comandi.
+
+## SQLite (applicazione desktop attuale)
+
 Il database applicativo è SQLite e lo schema è gestito esclusivamente tramite
 Liquibase. I changelog presenti in `database/changelog/` sono la fonte ufficiale
 della struttura dati.

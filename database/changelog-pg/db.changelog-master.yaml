@@ -1,0 +1,10 @@
+databaseChangeLog:
+  - include:
+      file: changes/0001-baseline.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/0002-role-triggers.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/0003-access-and-rls.sql
+      relativeToChangelogFile: true
