@@ -113,30 +113,49 @@ Foreign key restano `RESTRICT`; unica cascata ammessa: `refresh_sessions → use
 ## 3. Ruoli, connessioni e RLS
 
 ```sql
--- eseguito da arsis_owner tramite Liquibase
+-- eseguito da arsis_owner tramite Liquibase (changelog-pg/0003)
 ALTER TABLE people ENABLE ROW LEVEL SECURITY;
-ALTER TABLE people FORCE ROW LEVEL SECURITY;
-CREATE POLICY tenant_isolation ON people
-  USING (association_id = current_setting('arsis.association_id', true)::bigint)
-  WITH CHECK (association_id = current_setting('arsis.association_id', true)::bigint);
+CREATE POLICY tenant_isolation ON people TO arsis_app
+  USING (association_id = arsis_current_association())
+  WITH CHECK (association_id = arsis_current_association());
+CREATE POLICY platform_access ON people TO arsis_platform USING (true) WITH CHECK (true);
 ```
 
-- Senza contesto `current_setting(..., true)` restituisce `NULL`: nessuna riga
-  visibile e nessuna scrittura possibile (**fail closed**).
-- `association_id` ha `DEFAULT current_setting('arsis.association_id', true)::bigint`
-  come rete di sicurezza; il codice applicativo lo imposta comunque in modo esplicito.
+- `arsis_current_association()` legge `arsis.association_id` e restituisce `NULL`
+  se il valore manca o è vuoto (dopo una transazione il parametro resta `''`, che
+  non si può convertire direttamente in `bigint`). Senza contesto nessuna riga è
+  visibile e nessuna scrittura è possibile (**fail closed**).
+- Le policy sono per ruolo: `arsis_platform` vede tutto grazie alla propria policy,
+  senza `BYPASSRLS`; `arsis_owner` è proprietario delle tabelle e non è soggetto a RLS
+  (niente `FORCE`), ma è usato solo da Liquibase.
+- `audit_events`: `arsis_app` può solo leggere e inserire; gli eventi senza
+  associazione (login, piattaforma) sono scrivibili ma mai leggibili dal tenant.
+- `association_id` ha `DEFAULT arsis_current_association()` come rete di sicurezza;
+  il codice applicativo lo imposta comunque in modo esplicito.
 - Il backend imposta il contesto **all'inizio di ogni transazione** con
   `SELECT set_config('arsis.association_id', :id, true)` (locale alla transazione).
   È l'unica forma sicura con PgBouncer in transaction mode: un `SET` di sessione
   passerebbe ad altre richieste sulla stessa connessione fisica.
-- Operazioni di piattaforma (provisioning, report super-admin) usano un ruolo
-  separato `arsis_platform` con `BYPASSRLS`, in un percorso di codice dedicato e mai
-  dalle richieste ordinarie del tenant.
-- Connessioni: `DATABASE_URL` (pooled, `-pooler` nell'host, `sslmode=require`,
-  `channel_binding=require`) per l'app; `DATABASE_URL_UNPOOLED` per Liquibase e la
-  generazione dei modelli. Con psycopg 3 disattivare i prepared statement automatici
-  (`prepare_threshold=None`) per non dipendere dal supporto del pooler.
+- Operazioni di piattaforma (provisioning, report super-admin) usano `arsis_platform`
+  in un percorso di codice dedicato, mai dalle richieste ordinarie del tenant.
+- Connessioni (modello in `.env.example`):
+  - `DATABASE_URL`: `arsis_app`; su Neon host `-pooler`;
+  - `PLATFORM_DATABASE_URL`: `arsis_platform`;
+  - `MIGRATION_DATABASE_URL`: `arsis_owner`, connessione diretta, per Liquibase e la
+    generazione dei modelli;
+  - `TEST_DATABASE_URL`: `arsis_app` sul database `arsis_test`.
+  
+  Su Neon sempre `sslmode=require` e `channel_binding=require`. Con psycopg 3
+  disattivare i prepared statement automatici (`prepare_threshold=None`) per non
+  dipendere dal supporto del pooler.
+- Ruoli e database si creano con `scripts/pg_bootstrap.py` (idempotente), che legge
+  `PG_ADMIN_URL` e le password dei tre ruoli dall'ambiente.
 - Password dei ruoli solo in `.env` locale e nei segreti di Railway/CI.
+
+**Trigger.** I controlli sui ruoli dei trigger SQLite diventano funzioni PL/pgSQL
+(`changelog-pg/0002`). Il trigger delle lezioni non verifica più la data del ruolo
+docente, perché `starts_at` è in UTC e il giorno locale lo conosce solo il client:
+controlla che il ruolo esista ed sia attivo, mentre la data la verifica il servizio.
 
 ## 4. Backend
 

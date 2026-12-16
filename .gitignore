@@ -27,3 +27,6 @@ Thumbs.db
 
 # Local planning notes
 docs/NEXT_FEATURES.md
+.neon
+.env.*
+!.env.example
