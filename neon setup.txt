@@ -1,0 +1,3 @@
+Set up Neon for this app by following https://neon.com/get-started/prompt.md
+
+Link it to my Neon project young-mouse-73031124 in organization org-aged-grass-22862978. Use your own agent id.
