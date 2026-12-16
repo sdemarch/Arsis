@@ -44,6 +44,8 @@ testpaths = ["tests"]
 [tool.ruff]
 line-length = 100
 target-version = "py314"
+# Output of scripts/generate_backend_schema.py: CI compares it byte-for-byte.
+extend-exclude = ["src/arsis/generated"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
