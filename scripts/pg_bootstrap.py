@@ -59,14 +59,40 @@ def ensure_roles(conn: psycopg.Connection) -> None:
     for role, env_name in ROLES.items():
         password = require(env_name)
         exists = conn.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (role,)).fetchone()
-        verb = "ALTER" if exists else "CREATE"
+        if exists:
+            # Non-superusers (Neon) may not touch SUPERUSER & co. even to the same value.
+            statement = "ALTER ROLE {} WITH LOGIN PASSWORD {}"
+        else:
+            statement = ("CREATE ROLE {} WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE "
+                         "NOBYPASSRLS PASSWORD {}")
         conn.execute(
-            sql.SQL("{} ROLE {} WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE "
-                    "NOBYPASSRLS PASSWORD {}").format(
-                sql.SQL(verb), sql.Identifier(role), sql.Literal(password)
-            )
+            sql.SQL(statement).format(sql.Identifier(role), sql.Literal(password))
         )
-        print(f"role {role}: {'updated' if exists else 'created'}")
+        unsafe = conn.execute(
+            "SELECT rolsuper OR rolcreatedb OR rolcreaterole OR rolbypassrls "
+            "FROM pg_roles WHERE rolname = %s",
+            (role,),
+        ).fetchone()
+        if unsafe and unsafe[0]:
+            sys.exit(f"role {role} has SUPERUSER/CREATEDB/CREATEROLE/BYPASSRLS: fix it manually")
+        print(f"role {role}: {'password updated' if exists else 'created'}")
+
+
+def allow_owner_assignment(conn: psycopg.Connection) -> None:
+    """Let a non-superuser admin (e.g. neondb_owner on Neon) assign arsis_owner as owner.
+
+    Since PostgreSQL 16 the creator of a role holds ADMIN on it but not SET, and
+    CREATE/ALTER DATABASE ... OWNER requires SET. INHERIT FALSE keeps the admin
+    from silently using arsis_owner's privileges.
+    """
+
+    is_superuser = conn.execute(
+        "SELECT rolsuper FROM pg_roles WHERE rolname = current_user"
+    ).fetchone()
+    if is_superuser and is_superuser[0]:
+        return
+    conn.execute("GRANT arsis_owner TO CURRENT_USER WITH SET TRUE, INHERIT FALSE")
+    print("admin: may SET ROLE arsis_owner (no inherit)")
 
 
 def ensure_database(conn: psycopg.Connection, name: str) -> None:
@@ -123,6 +149,7 @@ def main() -> None:
 
     with psycopg.connect(admin_url, autocommit=True) as conn:
         ensure_roles(conn)
+        allow_owner_assignment(conn)
         for name in databases:
             ensure_database(conn, name)
     for name in databases:
