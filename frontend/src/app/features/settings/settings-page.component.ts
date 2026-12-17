@@ -10,6 +10,7 @@ import { GeneralSettings, ResponsibleUser, SettingsService } from './settings.se
 @Component({
   selector: 'arsis-settings-page',
   imports: [PageHeaderComponent, FormsModule, RouterLink],
+  providers: [DatabaseStatusService],
   template: `
     <arsis-page-header eyebrow="Profilo" title="Configurazioni" description="Gestisci i dati generali e i cataloghi dell’applicazione." />
     <section class="settings-grid">
