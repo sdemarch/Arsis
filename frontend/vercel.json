@@ -3,6 +3,7 @@
   "framework": "angular",
   "buildCommand": "npm run build",
   "outputDirectory": "dist/arsis/browser",
+  "ignoreCommand": "[ \"$VERCEL_GIT_COMMIT_REF\" != \"master\" ] && [ \"$VERCEL_GIT_COMMIT_REF\" != \"staging\" ]",
   "rewrites": [
     { "source": "/api/:path*", "destination": "https://arsis-production.up.railway.app/api/:path*" },
     { "source": "/((?!api/).*)", "destination": "/index.html" }
