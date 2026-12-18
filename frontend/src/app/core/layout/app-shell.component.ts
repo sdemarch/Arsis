@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map, startWith } from 'rxjs';
@@ -10,8 +10,6 @@ import { RoleTypesService } from '../roles/role-types.service';
 import { ThemeService } from '../theme/theme.service';
 import { SettingsService } from '../../features/settings/settings.service';
 import { openPickerOnClick } from '../../shared/ui/open-picker';
-import { UpdatesService } from '../updates/updates.service';
-import { apiErrorMessage } from '../api/api-error';
 
 /** `/school/lessons/3?tab=x` → `school`. */
 function firstSegment(url: string): string {
@@ -31,11 +29,6 @@ function firstSegment(url: string): string {
         }
       </nav>
       <div class="topbar-actions">
-        @if (updateAvailable()) {
-          <button class="update-button" type="button" [disabled]="installingUpdate()" (click)="installUpdate()">
-            {{ installingUpdate() ? 'Preparazione aggiornamento…' : 'Aggiorna Arsis' }}
-          </button>
-        }
         <button class="logout-button" type="button" (click)="logout()">Esci</button>
       </div>
     </header>
@@ -91,10 +84,7 @@ export class AppShellComponent {
   protected readonly auth = inject(AuthService);
   protected readonly settings = inject(SettingsService);
   protected readonly theme = inject(ThemeService);
-  private readonly updates = inject(UpdatesService);
   protected readonly openPicker = openPickerOnClick;
-  protected readonly updateAvailable = signal(false);
-  protected readonly installingUpdate = signal(false);
   private readonly currentUrl = toSignal(
     this.router.events.pipe(
       filter((event): event is NavigationEnd => event instanceof NavigationEnd),
@@ -136,10 +126,6 @@ export class AppShellComponent {
       next: (settings) => this.theme.applyDefault(settings.default_theme),
       error: () => undefined,
     });
-    this.updates.status().subscribe({
-      next: (update) => this.updateAvailable.set(update.available),
-      error: () => undefined,
-    });
   }
 
   protected userInitials(): string {
@@ -157,19 +143,6 @@ export class AppShellComponent {
       error: () => {
         this.auth.clearSession();
         void this.router.navigateByUrl('/login');
-      },
-    });
-  }
-
-  protected installUpdate(): void {
-    if (!window.confirm('Arsis verrà chiuso per installare l’aggiornamento. Continuare?')) return;
-    this.installingUpdate.set(true);
-    this.updates.install().subscribe({
-      // The local runtime terminates immediately after this response and starts the installer.
-      next: () => undefined,
-      error: (error: unknown) => {
-        this.installingUpdate.set(false);
-        window.alert(apiErrorMessage(error, 'Preparazione dell’aggiornamento non riuscita.'));
       },
     });
   }
