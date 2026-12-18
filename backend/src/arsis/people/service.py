@@ -117,7 +117,8 @@ class PeopleService:
             person = self._repository.add_person(
                 session,
                 self._new_person(
-                    data, actor_id=actor_id,
+                    data,
+                    actor_id=actor_id,
                     number=self._repository.next_progressive_number(session),
                 ),
             )
@@ -159,13 +160,19 @@ class PeopleService:
                     self._repository.add_role(
                         session,
                         PersonRole(
-                            person_id=person.id, role_type=role_type,
-                            start_date=utc_now_iso()[:10], status="active",
-                            created_by=actor_id, updated_by=actor_id,
+                            person_id=person.id,
+                            role_type=role_type,
+                            start_date=utc_now_iso()[:10],
+                            status="active",
+                            created_by=actor_id,
+                            updated_by=actor_id,
                         ),
                     )
                 record_audit_event(
-                    session, action="person.imported", entity_type="person", entity_id=person.id,
+                    session,
+                    action="person.imported",
+                    entity_type="person",
+                    entity_id=person.id,
                     user_id=actor_id,
                 )
         return len(rows)
@@ -289,9 +296,7 @@ class PeopleService:
             )
             session.flush()
             session.expire_all()
-            person = self._repository.get_person(
-                session, person_id, include_archived=True
-            )
+            person = self._repository.get_person(session, person_id, include_archived=True)
             assert person is not None
         return person
 
@@ -316,8 +321,12 @@ class PeopleService:
                 data.end_date,
             )
             self.get_person(session, data.person_id)
-            if status == "active" and data.end_date is None and self._repository.has_active_role(
-                session, person_id=data.person_id, role_type=data.role_type
+            if (
+                status == "active"
+                and data.end_date is None
+                and self._repository.has_active_role(
+                    session, person_id=data.person_id, role_type=data.role_type
+                )
             ):
                 raise ConflictError(
                     "La persona ha già questo ruolo attivo", code="ACTIVE_ROLE_EXISTS"
@@ -514,7 +523,8 @@ class PeopleService:
         for row_number, values_row in enumerate(values, start=2):
             row = {
                 header: values_row[index] if index < len(values_row) else None
-                for index, header in enumerate(normalized_headers) if header
+                for index, header in enumerate(normalized_headers)
+                if header
             }
             if not any(value is not None and str(value).strip() for value in row.values()):
                 continue

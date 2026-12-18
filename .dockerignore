@@ -1,0 +1,6 @@
+**
+!backend/pyproject.toml
+!backend/src/**
+!database/changelog/**
+**/__pycache__
+**/*.py[cod]

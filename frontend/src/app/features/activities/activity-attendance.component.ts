@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 
+import { ActivityTypesService } from '../../core/activities/activity-types.service';
 import { apiErrorMessage } from '../../core/api/api-error';
 import { PageHeaderComponent } from '../../shared/ui/page-header.component';
 import { BackLinkComponent } from '../../shared/ui/back-link.component';
@@ -23,7 +24,6 @@ interface RoleCandidate {
   readonly person_name: string;
 }
 
-const TYPE_LABELS: Record<Activity['type'], string> = { rehearsal: 'Prova', concert: 'Concerto', event: 'Processione' };
 
 /** Attendance register of an activity: every active person can be marked present (§9.5). */
 @Component({
@@ -172,6 +172,7 @@ const TYPE_LABELS: Record<Activity['type'], string> = { rehearsal: 'Prova', conc
 })
 export class ActivityAttendanceComponent {
   private readonly api = inject(ActivitiesService);
+  private readonly types = inject(ActivityTypesService);
   protected readonly id = Number(inject(ActivatedRoute).snapshot.paramMap.get('activityId'));
 
   protected readonly activity = signal<Activity | null>(null);
@@ -241,7 +242,7 @@ export class ActivityAttendanceComponent {
     const a = this.activity();
     if (!a) return '';
     const when = new Intl.DateTimeFormat('it-IT', { dateStyle: 'full' }).format(new Date(a.starts_at));
-    return `${TYPE_LABELS[a.type]} · ${when}${a.location ? ' · ' + a.location : ''}`;
+    return `${this.types.label(a.type)} · ${when}${a.location ? ' · ' + a.location : ''}`;
   });
 
   constructor() {

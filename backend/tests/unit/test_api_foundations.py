@@ -35,9 +35,10 @@ def test_page_metadata_and_offset() -> None:
 def test_sort_parser_accepts_direction_and_rejects_unknown_fields() -> None:
     allowed = {"name", "updated_at"}
 
-    assert parse_sort(
-        "-updated_at", allowed_fields=allowed, default_field="name"
-    ).model_dump() == {"field": "updated_at", "direction": SortDirection.DESC}
+    assert parse_sort("-updated_at", allowed_fields=allowed, default_field="name").model_dump() == {
+        "field": "updated_at",
+        "direction": SortDirection.DESC,
+    }
 
     with pytest.raises(InvalidSortError) as error:
         parse_sort("email", allowed_fields=allowed, default_field="name")

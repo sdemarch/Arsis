@@ -327,11 +327,7 @@ Dati specifici:
 
 ### 9.1 Tipologie
 
-L’MVP gestisce tre tipologie di attività:
-
-- prova;
-- concerto;
-- processione.
+Le tipologie di attività sono un **catalogo configurabile** (Configurazioni → Tipologie di attività): nome, nome al plurale, colore e ordine. All’installazione ci sono prova, concerto e processione. Nessun comportamento dipende da una tipologia specifica: tutte si rinominano, si ricolorano, si riordinano e si archiviano. Il colore si sceglie da una tavolozza predefinita, leggibile nel tema chiaro e scuro, e identifica la tipologia nel calendario, nelle legende e nel riepilogo rimborsi. Una tipologia archiviata resta sulle attività che la usano ma non si può scegliere per le nuove; deve restare almeno una tipologia attiva. Il codice interno di una tipologia non cambia mai.
 
 ### 9.2 Elenco e calendario
 
@@ -402,7 +398,7 @@ Le spese sostenute per le attività restano escluse dall’MVP.
 
 ### 9.7 Obiettivi
 
-Il responsabile configura **obiettivi** su presenze e rimborsi: presenze alle prove, ai concerti, alle processioni, presenze totali oppure rimborso totale maturato in euro, ciascuno con una **soglia** (intera per le presenze, in euro per i rimborsi). Un nuovo obiettivo conta tutto lo storico delle presenze registrate.
+Il responsabile configura **obiettivi** su presenze e rimborsi: presenze alle attività, limitate a una o più tipologie scelte (nessuna scelta: tutte le tipologie; più tipologie si sommano), oppure rimborso totale maturato in euro, ciascuno con una **soglia** (intera per le presenze, in euro per i rimborsi). Un nuovo obiettivo conta tutto lo storico delle presenze registrate.
 
 L’area **Obiettivi** mostra per ogni obiettivo le persone che l’hanno raggiunto, evidenziate e con l’indicazione «×N» se hanno coperto la soglia più volte, e quelle in corso con quanto manca. Da qui il responsabile **azzera** l’obiettivo per una persona o per tutte quelle che l’hanno raggiunto, ad esempio dopo aver consegnato un premio. L’azzeramento sottrae una soglia e conserva l’eccedenza (RB-19); l’ultimo azzeramento può essere annullato. Gli obiettivi sono informativi e non generano movimenti nella prima nota.
 
@@ -610,7 +606,8 @@ Configurazioni minime:
 - catalogo sezioni;
 - URL della cartella Google Drive;
 - categorie contabili (sezione 12);
-- rimborsi delle attività: importo per presenza per tipologia e, nella stessa pagina, rimborso chilometrico (tipologie abilitate, € per km, % di maggiorazione per passeggero, numero massimo di passeggeri conteggiati);
+- tipologie di attività (§9.1): nome, plurale, colore da tavolozza, ordine; archiviazione;
+- rimborsi delle attività: importo per presenza per ciascuna tipologia attiva (una nuova tipologia parte da 0 €) e, nella stessa pagina, rimborso chilometrico (tipologie abilitate, € per km, % di maggiorazione per passeggero, numero massimo di passeggeri conteggiati);
 - luoghi delle attività: nome, indirizzo, km di andata e ritorno (interi), pedaggio autostradale di andata e ritorno, note. I luoghi non si cancellano: si archiviano e restano visibili sulle attività già collegate;
 - gestione degli utenti responsabili;
 - salvataggi: esportazione di tutti i dati in un file `.arsis-save` e ripristino da un salvataggio;
@@ -910,7 +907,7 @@ L’MVP può essere considerato funzionalmente accettabile quando un responsabil
 3. assegnare più ruoli alla stessa persona;
 4. collegare un minorenne a un contatto già registrato;
 5. associare più strumenti a un musicante e verificarne le sezioni inferite;
-6. creare una prova, un concerto o una processione;
+6. creare un’attività di ciascuna tipologia configurata (ad esempio prova, concerto, processione) e aggiungere una nuova tipologia con il suo colore;
 7. ottenere automaticamente l’elenco dei musicanti attivi e modificarlo;
 8. registrare presenti e assenti a un’attività;
 9. creare corsi individuali e collettivi e assegnare loro un colore identificativo;

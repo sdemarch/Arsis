@@ -49,12 +49,15 @@ class RoleCatalogue:
         return None
 
 
-def slugify(name: str) -> str:
-    """ASCII code for a role name: 'Maestro di Banda' -> 'maestro-di-banda'."""
+def slugify(name: str, *, prefix: str = "ruolo") -> str:
+    """ASCII code for a name: 'Maestro di Banda' -> 'maestro-di-banda'.
+
+    ``prefix`` is prepended when the name yields no leading letter.
+    """
     ascii_name = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
     slug = re.sub(r"[^a-z0-9]+", "-", ascii_name.lower()).strip("-")
     if not slug or not slug[0].isalpha():
-        slug = f"ruolo-{slug}".rstrip("-")
+        slug = f"{prefix}-{slug}".rstrip("-")
     return slug[:_MAX_CODE].rstrip("-")
 
 

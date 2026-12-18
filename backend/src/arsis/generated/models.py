@@ -8,7 +8,7 @@ from decimal import Decimal
 from sqlalchemy import Boolean, ForeignKey, Integer, Numeric, Text, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-SCHEMA_FINGERPRINT = "1a27f978e352d7e9"
+SCHEMA_FINGERPRINT = "8009f5bd5502319f"
 
 
 class Base(DeclarativeBase):
@@ -75,7 +75,7 @@ class Activity(Base):
     __tablename__ = "activities"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, nullable=False)
-    type: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False)
+    type: Mapped[str] = mapped_column(Text, ForeignKey('activity_types.code', ondelete='RESTRICT'), primary_key=False, nullable=False)
     title: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False)
     description: Mapped[str | None] = mapped_column(Text, primary_key=False, nullable=True)
     starts_at: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False)
@@ -168,6 +168,24 @@ class ActivitySeries(Base):
     created_by: Mapped[int | None] = mapped_column(Integer, ForeignKey('users.id', ondelete='RESTRICT'), primary_key=False, nullable=True)
     updated_at: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False, server_default=text('CURRENT_TIMESTAMP'))
     updated_by: Mapped[int | None] = mapped_column(Integer, ForeignKey('users.id', ondelete='RESTRICT'), primary_key=False, nullable=True)
+    version: Mapped[int] = mapped_column(Integer, primary_key=False, nullable=False, server_default=text('1'))
+
+
+class ActivityType(Base):
+    __tablename__ = "activity_types"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, nullable=False)
+    code: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False)
+    name: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False)
+    plural_name: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False)
+    color: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False)
+    display_order: Mapped[int] = mapped_column(Integer, primary_key=False, nullable=False, server_default=text('0'))
+    created_at: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False, server_default=text('CURRENT_TIMESTAMP'))
+    created_by: Mapped[int | None] = mapped_column(Integer, ForeignKey('users.id', ondelete='RESTRICT'), primary_key=False, nullable=True)
+    updated_at: Mapped[str] = mapped_column(Text, primary_key=False, nullable=False, server_default=text('CURRENT_TIMESTAMP'))
+    updated_by: Mapped[int | None] = mapped_column(Integer, ForeignKey('users.id', ondelete='RESTRICT'), primary_key=False, nullable=True)
+    archived_at: Mapped[str | None] = mapped_column(Text, primary_key=False, nullable=True)
+    archived_by: Mapped[int | None] = mapped_column(Integer, ForeignKey('users.id', ondelete='RESTRICT'), primary_key=False, nullable=True)
     version: Mapped[int] = mapped_column(Integer, primary_key=False, nullable=False, server_default=text('1'))
 
 
@@ -405,6 +423,13 @@ class MilestoneAchievement(Base):
     created_by: Mapped[int | None] = mapped_column(Integer, ForeignKey('users.id', ondelete='RESTRICT'), primary_key=False, nullable=True)
 
 
+class MilestoneActivityType(Base):
+    __tablename__ = "milestone_activity_types"
+
+    milestone_id: Mapped[int] = mapped_column(Integer, ForeignKey('milestones.id', ondelete='RESTRICT'), primary_key=True, nullable=False)
+    activity_type: Mapped[str] = mapped_column(Text, ForeignKey('activity_types.code', ondelete='RESTRICT'), primary_key=True, nullable=False)
+
+
 class MilestoneReset(Base):
     __tablename__ = "milestone_resets"
 
@@ -625,4 +650,4 @@ class User(Base):
     version: Mapped[int] = mapped_column(Integer, primary_key=False, nullable=False, server_default=text('1'))
 
 
-__all__ = ['Base', 'SCHEMA_FINGERPRINT', 'AccountingCategory', 'AccountingMovement', 'AccountingOpeningBalance', 'Activity', 'ActivityParticipant', 'ActivityRoleAssignment', 'ActivityRole', 'ActivitySeries', 'AppSetting', 'AssociatedContact', 'AuditEvent', 'CourseInstallmentTemplate', 'Course', 'DiscountRule', 'EnrollmentDiscount', 'Enrollment', 'Family', 'Instrument', 'LessonAttendance', 'Lesson', 'MilestoneAchievement', 'MilestoneReset', 'Milestone', 'MusicianInstrument', 'Musician', 'Person', 'PersonRole', 'Place', 'RefreshSession', 'RoleType', 'Section', 'Student', 'Teacher', 'User']
+__all__ = ['Base', 'SCHEMA_FINGERPRINT', 'AccountingCategory', 'AccountingMovement', 'AccountingOpeningBalance', 'Activity', 'ActivityParticipant', 'ActivityRoleAssignment', 'ActivityRole', 'ActivitySeries', 'ActivityType', 'AppSetting', 'AssociatedContact', 'AuditEvent', 'CourseInstallmentTemplate', 'Course', 'DiscountRule', 'EnrollmentDiscount', 'Enrollment', 'Family', 'Instrument', 'LessonAttendance', 'Lesson', 'MilestoneAchievement', 'MilestoneActivityType', 'MilestoneReset', 'Milestone', 'MusicianInstrument', 'Musician', 'Person', 'PersonRole', 'Place', 'RefreshSession', 'RoleType', 'Section', 'Student', 'Teacher', 'User']

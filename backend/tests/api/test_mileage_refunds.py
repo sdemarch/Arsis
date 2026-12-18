@@ -1,6 +1,5 @@
 """RB-18: fuel reimbursement for drivers, recorded as a snapshot with the attendance."""
 
-import json
 from collections.abc import Iterator
 
 import pytest
@@ -11,8 +10,9 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from arsis.auth.service import bootstrap_first_responsible
 from arsis.core.database import get_database_session
-from arsis.generated.models import AppSetting, Base
+from arsis.generated.models import Base
 from arsis.main import create_app
+from tests.support import seed_activity_catalogue
 
 RULES = {
     "rehearsal": "2.00",
@@ -42,7 +42,13 @@ def app(tmp_path) -> Iterator[FastAPI]:
             display_name="Responsabile",
             password="correct horse battery staple",
         )
-        session.add(AppSetting(key="activities.refund_rules", value=json.dumps(RULES)))
+        seed_activity_catalogue(
+            session,
+            rehearsal=RULES["rehearsal"],
+            concert=RULES["concert"],
+            event=RULES["event"],
+            mileage=RULES["mileage"],
+        )
         session.commit()
 
     def override_session() -> Iterator[Session]:
@@ -160,7 +166,7 @@ def test_drivers_get_km_with_passenger_bonus_plus_toll(client: TestClient) -> No
     assert (detail["driver_count"], detail["passenger_count"]) == (2, 2)
 
     summary = _by_person(client.get("/api/v1/activities/refund-summary").json())
-    assert summary[driver_a]["event"] == "5.00"
+    assert summary[driver_a]["by_type"] == {"event": "5.00"}
     assert summary[driver_a]["mileage"] == "25.20"
     assert summary[driver_a]["highway"] == "12.40"
     assert summary[driver_a]["distance_km"] == 84
@@ -186,7 +192,11 @@ def test_rule_and_place_changes_apply_only_to_later_recordings(client: TestClien
     rules = client.get("/api/v1/settings/activity-refund-rules").json()
     updated = client.put(
         "/api/v1/settings/activity-refund-rules",
-        json={**rules, "event": "6.00", "mileage": {**rules["mileage"], "rate_per_km": "0.50"}},
+        json={
+            **rules,
+            "amounts": {**rules["amounts"], "event": "6.00"},
+            "mileage": {**rules["mileage"], "rate_per_km": "0.50"},
+        },
     )
     assert updated.status_code == 200
     client.patch(f"/api/v1/places/{place['id']}", json={"version": 1, "highway_cost": "20.00"})
@@ -311,7 +321,7 @@ def test_activities_only_accept_active_places(client: TestClient) -> None:
 def test_refund_rules_update_keeps_mileage_when_omitted(client: TestClient) -> None:
     rules = client.get("/api/v1/settings/activity-refund-rules").json()
     assert rules["mileage"] == RULES["mileage"]
-    flat_only = {key: rules[key] for key in ("rehearsal", "concert", "event", "version")}
+    flat_only = {key: rules[key] for key in ("amounts", "version")}
     saved = client.put("/api/v1/settings/activity-refund-rules", json=flat_only)
     assert saved.status_code == 200
     assert saved.json()["mileage"] == RULES["mileage"]

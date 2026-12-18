@@ -71,12 +71,8 @@ class PaginationParams:
         return (self.page - 1) * self.page_size
 
 
-def build_page[T](
-    items: Sequence[T], *, total_items: int, params: PaginationParams
-) -> Page[T]:
-    total_pages = (
-        (total_items + params.page_size - 1) // params.page_size if total_items else 0
-    )
+def build_page[T](items: Sequence[T], *, total_items: int, params: PaginationParams) -> Page[T]:
+    total_pages = (total_items + params.page_size - 1) // params.page_size if total_items else 0
     return Page[T](
         items=list(items),
         meta=PageMeta(

@@ -6,13 +6,10 @@ import { Page } from '../../core/api/api.types';
 
 const API_URL = '/api/v1/milestones';
 
-export type MilestoneMetric = 'rehearsal_count' | 'concert_count' | 'event_count' | 'attendance_count' | 'reimbursement_total';
+export type MilestoneMetric = 'attendance_count' | 'reimbursement_total';
 
 export const METRIC_OPTIONS: readonly { value: MilestoneMetric; label: string; unit: string }[] = [
-  { value: 'rehearsal_count', label: 'Presenze alle prove', unit: 'prove' },
-  { value: 'concert_count', label: 'Presenze ai concerti', unit: 'concerti' },
-  { value: 'event_count', label: 'Presenze alle processioni', unit: 'processioni' },
-  { value: 'attendance_count', label: 'Presenze totali', unit: 'presenze' },
+  { value: 'attendance_count', label: 'Presenze alle attività', unit: 'presenze' },
   { value: 'reimbursement_total', label: 'Rimborsi maturati (€)', unit: '€' },
 ];
 
@@ -20,6 +17,8 @@ export interface Milestone {
   readonly id: number;
   readonly name: string;
   readonly metric: MilestoneMetric;
+  /** Activity type codes counted by an attendance milestone; empty means every type. */
+  readonly activity_types: readonly string[];
   readonly threshold: string;
   readonly notes: string | null;
   readonly archived_at: string | null;
@@ -29,6 +28,7 @@ export interface Milestone {
 export interface MilestoneWrite {
   readonly name?: string;
   readonly metric?: MilestoneMetric;
+  readonly activity_types?: readonly string[];
   readonly threshold?: string;
   readonly notes?: string | null;
 }

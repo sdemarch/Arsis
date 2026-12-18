@@ -15,7 +15,7 @@ from arsis.activities.reimbursements import (
     money,
 )
 from arsis.activities.repository import ActivitiesRepository
-from arsis.activities.schemas import ActivityStatus, ActivityType, AttendanceStatus
+from arsis.activities.schemas import ActivityStatus, ActivityTypeCode, AttendanceStatus
 from arsis.activity_roles.service import ActivityRolesService
 from arsis.audit.service import record_audit_event
 from arsis.core.database import transaction
@@ -48,7 +48,7 @@ class ActivityTotals(TypedDict):
 class ParticipationRow(TypedDict):
     activity_id: int
     title: str
-    type: ActivityType
+    type: ActivityTypeCode
     starts_at: str
     status: ActivityStatus
     attendance: AttendanceStatus | None
@@ -66,9 +66,7 @@ class ParticipationRow(TypedDict):
 class RefundSummaryRow(TypedDict):
     person_id: int
     person_name: str
-    rehearsal: Decimal
-    concert: Decimal
-    event: Decimal
+    by_type: dict[str, Decimal]
     mileage: Decimal
     highway: Decimal
     distance_km: int
@@ -431,7 +429,7 @@ class ParticipantsService:
         return {
             "activity_id": activity.id,
             "title": activity.title,
-            "type": cast(ActivityType, activity.type),
+            "type": activity.type,
             "starts_at": activity.starts_at,
             "status": cast(ActivityStatus, activity.status),
             "attendance": cast(AttendanceStatus | None, participant.attendance),
@@ -454,9 +452,7 @@ class ParticipantsService:
                 {
                     "person_id": person.id,
                     "person_name": f"{person.first_name} {person.last_name}",
-                    "rehearsal": ZERO,
-                    "concert": ZERO,
-                    "event": ZERO,
+                    "by_type": {},
                     "mileage": ZERO,
                     "highway": ZERO,
                     "distance_km": 0,
@@ -464,9 +460,11 @@ class ParticipantsService:
                 },
             )
             breakdown = ReimbursementBreakdown.of(participant)
-            activity_type = cast(ActivityType, activity.type)
             # A role bonus belongs to its activity, so it adds to that type's column.
-            row[activity_type] = money(row[activity_type] + breakdown.flat + breakdown.role_bonus)
+            by_type = row["by_type"]
+            by_type[activity.type] = money(
+                by_type.get(activity.type, ZERO) + breakdown.flat + breakdown.role_bonus
+            )
             row["mileage"] = money(row["mileage"] + breakdown.mileage)
             row["highway"] = money(row["highway"] + breakdown.highway)
             row["distance_km"] += participant.refund_distance_km or 0

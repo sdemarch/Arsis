@@ -13,6 +13,7 @@ from arsis.auth.service import bootstrap_first_responsible
 from arsis.core.database import get_database_session
 from arsis.generated.models import AppSetting, Base
 from arsis.main import create_app
+from tests.support import seed_activity_catalogue
 
 
 @pytest.fixture
@@ -35,12 +36,9 @@ def people_app(tmp_path) -> Iterator[FastAPI]:
                 AppSetting(key="organization.name", value='"Filarmonica di test"'),
                 AppSetting(key="archive.google_drive_url", value='""'),
                 AppSetting(key="ui.default_theme", value='"light"'),
-                AppSetting(
-                    key="activities.refund_rules",
-                    value='{"rehearsal":"0.00","concert":"0.00","event":"0.00"}',
-                ),
             ]
         )
+        seed_activity_catalogue(session)
         session.commit()
 
     def override_session() -> Iterator[Session]:
@@ -107,12 +105,11 @@ def test_activity_refund_rules_are_persisted(people_app: FastAPI) -> None:
         headers = _headers(client)
         initial = client.get("/api/v1/settings/activity-refund-rules", headers=headers)
         assert initial.status_code == 200
+        # Every active type is listed, in catalogue order.
         assert initial.json() == {
-            "rehearsal": "0.00",
-            "concert": "0.00",
-            "event": "0.00",
+            "amounts": {"rehearsal": "0.00", "concert": "0.00", "event": "0.00"},
             "mileage": {
-                "enabled_types": ["event"],
+                "enabled_types": [],
                 "rate_per_km": "0.00",
                 "passenger_bonus_pct": 0,
                 "max_bonus_passengers": 4,
@@ -123,13 +120,15 @@ def test_activity_refund_rules_are_persisted(people_app: FastAPI) -> None:
         saved = client.put(
             "/api/v1/settings/activity-refund-rules",
             headers=headers,
-            json={"rehearsal": "2", "concert": "8", "event": "5.50", "version": 1},
+            json={
+                "amounts": {"rehearsal": "2", "concert": "8", "event": "5.50"},
+                "mileage": {"enabled_types": ["event"]},
+                "version": 1,
+            },
         )
         assert saved.status_code == 200
         assert saved.json() == {
-            "rehearsal": "2.00",
-            "concert": "8.00",
-            "event": "5.50",
+            "amounts": {"rehearsal": "2.00", "concert": "8.00", "event": "5.50"},
             "mileage": {
                 "enabled_types": ["event"],
                 "rate_per_km": "0.00",
@@ -139,10 +138,27 @@ def test_activity_refund_rules_are_persisted(people_app: FastAPI) -> None:
             "version": 2,
         }
 
+        # A type added later is listed at 0 until its amount is set.
+        created = client.post(
+            "/api/v1/activity-types",
+            headers=headers,
+            json={"name": "Sfilata", "plural_name": "Sfilate", "color": "#7f77dd"},
+        )
+        assert created.status_code == 201
+        listed = client.get("/api/v1/settings/activity-refund-rules", headers=headers).json()
+        assert listed["amounts"]["sfilata"] == "0.00"
+
+        unknown = client.put(
+            "/api/v1/settings/activity-refund-rules",
+            headers=headers,
+            json={"amounts": {"gita": "3"}, "version": 2},
+        )
+        assert unknown.status_code == 422
+
         stale = client.put(
             "/api/v1/settings/activity-refund-rules",
             headers=headers,
-            json={"rehearsal": "3", "concert": "8", "event": "5.50", "version": 1},
+            json={"amounts": {"rehearsal": "3"}, "version": 1},
         )
         assert stale.status_code == 409
         assert stale.json()["error"]["code"] == "STALE_VERSION"
@@ -288,14 +304,17 @@ def test_people_creation_and_excel_import_with_roles(people_app: FastAPI) -> Non
         headers = [cell.value for cell in next(template_workbook["Anagrafiche"].iter_rows())]
         assert headers[:2] == ["Nome", "Cognome"]
         assert {
-            "Numero tessera", "Data ammissione", "Luogo di nascita", "Data di nascita",
-            "Indirizzo", "Data recesso/esclusione",
+            "Numero tessera",
+            "Data ammissione",
+            "Luogo di nascita",
+            "Data di nascita",
+            "Indirizzo",
+            "Data recesso/esclusione",
         } <= set(headers)
         assert "Data registrazione" not in headers
         assert "first_name" not in headers
         legend_rows = [
-            tuple(cell.value for cell in row)
-            for row in template_workbook["Legenda"].iter_rows()
+            tuple(cell.value for cell in row) for row in template_workbook["Legenda"].iter_rows()
         ]
         assert ("Socio", "member") in legend_rows
         assert ("Insegnante", "teacher") in legend_rows
@@ -355,14 +374,32 @@ def test_people_registry_fields_via_api_and_excel(people_app: FastAPI) -> None:
 
         workbook = Workbook()
         worksheet = workbook.active
-        worksheet.append([
-            "Nome", "Cognome", "Numero Tessera", "Data Ammissione", "Luogo di nascita",
-            "Data di nascita", "Indirizzo", "Data recesso/esclusione", "Data registrazione",
-        ])
-        worksheet.append([
-            "Sara", "Gialli", 77, datetime(2021, 9, 1), "Parma",
-            "04/07/2001", "Via Emilia 3", None, "2021-09-02",
-        ])
+        worksheet.append(
+            [
+                "Nome",
+                "Cognome",
+                "Numero Tessera",
+                "Data Ammissione",
+                "Luogo di nascita",
+                "Data di nascita",
+                "Indirizzo",
+                "Data recesso/esclusione",
+                "Data registrazione",
+            ]
+        )
+        worksheet.append(
+            [
+                "Sara",
+                "Gialli",
+                77,
+                datetime(2021, 9, 1),
+                "Parma",
+                "04/07/2001",
+                "Via Emilia 3",
+                None,
+                "2021-09-02",
+            ]
+        )
         imported = client.post(
             "/api/v1/people/import", headers=headers, files=_xlsx_upload(workbook)
         )
@@ -820,7 +857,8 @@ def test_progressive_number_counts_up_and_skips_failed_imports(people_app: FastA
 
         def create(first_name: str) -> int:
             response = client.post(
-                "/api/v1/people", headers=headers,
+                "/api/v1/people",
+                headers=headers,
                 json={"first_name": first_name, "last_name": "Test"},
             )
             assert response.status_code == 201

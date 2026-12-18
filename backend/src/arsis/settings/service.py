@@ -1,6 +1,7 @@
 import json
 from collections.abc import Mapping
 from datetime import datetime
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import func, select
@@ -9,10 +10,15 @@ from sqlalchemy.orm import Session
 from arsis.audit.service import record_audit_event
 from arsis.auth.schemas import normalize_email
 from arsis.core.database import transaction
-from arsis.core.errors import ConflictError, ResourceNotFoundError, StaleVersionError
+from arsis.core.errors import (
+    ConflictError,
+    ImportValidationError,
+    ResourceNotFoundError,
+    StaleVersionError,
+)
 from arsis.core.security import hash_password
 from arsis.core.time import utc_now_iso
-from arsis.generated.models import AppSetting, User
+from arsis.generated.models import ActivityType, AppSetting, User
 from arsis.settings.schemas import (
     GeneralSettingsResponse,
     GeneralSettingsUpdateRequest,
@@ -163,7 +169,7 @@ class SettingsService:
             return self._response(settings)
 
     def get_refund_rules(self, session: Session) -> RefundRulesResponse:
-        return self._refund_rules_response(self._get_refund_rules_setting(session))
+        return self._refund_rules_response(session, self._get_refund_rules_setting(session))
 
     def update_refund_rules(
         self, session: Session, *, data: RefundRulesUpdateRequest, actor_id: int
@@ -174,12 +180,16 @@ class SettingsService:
                 raise StaleVersionError(
                     expected_version=data.version, current_version=setting.version
                 )
-            current = self._refund_rules_response(setting)
+            current = self._refund_rules_response(session, setting)
             mileage = data.mileage or current.mileage
+            known = set(session.scalars(select(ActivityType.code)))
+            unknown = sorted((set(data.amounts) | set(mileage.enabled_types)) - known)
+            if unknown:
+                raise ImportValidationError(
+                    "Tipologie di attività sconosciute", details={"types": unknown}
+                )
             values = {
-                "rehearsal": format(data.rehearsal, ".2f"),
-                "concert": format(data.concert, ".2f"),
-                "event": format(data.event, ".2f"),
+                "amounts": {code: format(amount, ".2f") for code, amount in data.amounts.items()},
                 "mileage": {
                     "enabled_types": list(mileage.enabled_types),
                     "rate_per_km": format(mileage.rate_per_km, ".2f"),
@@ -201,7 +211,7 @@ class SettingsService:
                     details={"key": _REFUND_RULES},
                 )
             session.flush()
-            return self._refund_rules_response(setting)
+            return self._refund_rules_response(session, setting)
 
     def _get_settings(self, session: Session) -> dict[str, AppSetting]:
         rows = {
@@ -240,18 +250,20 @@ class SettingsService:
             default_theme_version=settings[_DEFAULT_THEME].version,
         )
 
-    def _refund_rules_response(self, setting: AppSetting) -> RefundRulesResponse:
+    def _refund_rules_response(self, session: Session, setting: AppSetting) -> RefundRulesResponse:
         value = self._decode(setting)
-        if not isinstance(value, dict) or not {"rehearsal", "concert", "event"} <= set(value):
+        amounts = value.get("amounts") if isinstance(value, dict) else None
+        mileage = (value.get("mileage") or {}) if isinstance(value, dict) else None
+        if not isinstance(amounts, dict) or not isinstance(mileage, dict):
             raise ValueError("Regole di rimborso non valide")
-        # Values saved before changeset 0010 have no mileage block: use the defaults.
-        mileage = value.get("mileage") or {}
-        if not isinstance(mileage, dict):
-            raise ValueError("Regole di rimborso chilometrico non valide")
+        # Every active type is listed; one added after the last save is worth 0 until set.
+        active = session.scalars(
+            select(ActivityType.code)
+            .where(ActivityType.archived_at.is_(None))
+            .order_by(ActivityType.display_order, ActivityType.id)
+        ).all()
         return RefundRulesResponse(
-            rehearsal=value["rehearsal"],
-            concert=value["concert"],
-            event=value["event"],
+            amounts={**{code: Decimal("0.00") for code in active}, **amounts},
             mileage=MileageRules.model_validate(mileage),
             version=setting.version,
         )

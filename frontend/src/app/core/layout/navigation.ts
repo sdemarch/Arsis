@@ -12,6 +12,8 @@ export interface NavigationArea {
 
 /** The Soci area: its sidebar is rebuilt from the configured roles (see AppShellComponent). */
 export const PEOPLE_AREA_PATH = '/people';
+/** The Attività area: one entry per configured activity type, between the fixed ones. */
+export const ACTIVITIES_AREA_PATH = '/activities';
 
 export const NAVIGATION: readonly NavigationArea[] = [
   { label: 'Home', path: '/home', children: [{ label: 'Dashboard', path: '/home' }] },
@@ -29,13 +31,11 @@ export const NAVIGATION: readonly NavigationArea[] = [
   },
   {
     label: 'Attività',
-    path: '/activities',
+    path: ACTIVITIES_AREA_PATH,
+    // Type entries are inserted before "Presenze" once the catalogue loads.
     children: [
       { label: 'Calendario', path: '/activities/calendar' },
-      { label: 'Tutte le attività', path: '/activities' },
-      { label: 'Prove', path: '/activities', queryParams: { type: 'rehearsal' } },
-      { label: 'Concerti', path: '/activities', queryParams: { type: 'concert' } },
-      { label: 'Processioni', path: '/activities', queryParams: { type: 'event' } },
+      { label: 'Tutte le attività', path: ACTIVITIES_AREA_PATH },
       { label: 'Presenze', path: '/activities/attendance' },
     ],
   },

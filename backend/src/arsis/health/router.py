@@ -18,4 +18,3 @@ def ready() -> dict[str, str]:
             detail={"code": "DATABASE_UNAVAILABLE", "message": "Database non disponibile"},
         )
     return {"status": "ready"}
-

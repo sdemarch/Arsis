@@ -1,36 +1,38 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 
+import { ActivityTypesService } from '../../core/activities/activity-types.service';
 import { apiErrorMessage } from '../../core/api/api-error';
 import { BackLinkComponent } from '../../shared/ui/back-link.component';
 import { PageHeaderComponent } from '../../shared/ui/page-header.component';
-import { ActivityRefundRules, RefundActivityType, SettingsService } from './settings.service';
-
-const TYPES: readonly { readonly value: RefundActivityType; readonly label: string }[] = [
-  { value: 'rehearsal', label: 'Prove' },
-  { value: 'concert', label: 'Concerti' },
-  { value: 'event', label: 'Processioni' },
-];
+import { ActivityRefundRules, SettingsService } from './settings.service';
 
 @Component({
   selector: 'arsis-activity-refund-rules-page',
-  imports: [BackLinkComponent, FormsModule, PageHeaderComponent],
+  imports: [BackLinkComponent, FormsModule, PageHeaderComponent, RouterLink],
   template: `
     <arsis-page-header eyebrow="Configurazioni" title="Rimborsi attività" description="Definisci l’importo riconosciuto per ogni presenza registrata e il rimborso chilometrico per gli autisti.">
       <arsis-back-link class="back-link--compact" link="/settings" label="Configurazioni" />
     </arsis-page-header>
     <form class="card" (ngSubmit)="save()">
       <p>Il rimborso è calcolato per ciascun partecipante segnato come presente. Le presenze assenti o non registrate non maturano alcun importo.</p>
-      <label><span>Prova</span><input name="rehearsal" [(ngModel)]="rehearsal" type="number" min="0" step="0.01" required /><small>€ per presenza</small></label>
-      <label><span>Concerto</span><input name="concert" [(ngModel)]="concert" type="number" min="0" step="0.01" required /><small>€ per presenza</small></label>
-      <label><span>Processione</span><input name="event" [(ngModel)]="event" type="number" min="0" step="0.01" required /><small>€ per presenza</small></label>
+      <fieldset>
+        <legend>Importo per presenza</legend>
+        <div class="amounts">
+          @for (type of types.active(); track type.code) {
+            <label><span class="type-name"><i [style.background]="type.color"></i>{{ type.name }}</span><input [name]="'amount-' + type.code" [(ngModel)]="amounts[type.code]" type="number" min="0" step="0.01" required /><small>€ per presenza</small></label>
+          } @empty { <p>Nessuna tipologia di attività attiva.</p> }
+        </div>
+        <p class="example">Le tipologie si aggiungono, rinominano e colorano in <a routerLink="/settings/activity-types">Tipologie di attività</a>.</p>
+      </fieldset>
 
       <fieldset>
         <legend>Rimborso chilometrico</legend>
         <p>Riconosciuto agli autisti presenti, in aggiunta all’importo per presenza, quando l’attività ha un luogo. Si calcola sui km di andata e ritorno del luogo, con una maggiorazione per ogni passeggero, più il pedaggio autostradale del luogo.</p>
         <div class="types" role="group" aria-label="Tipi di attività con rimborso chilometrico">
-          @for (type of types; track type.value) {
-            <label class="check"><input type="checkbox" [name]="'mileage-' + type.value" [ngModel]="enabledTypes.has(type.value)" (ngModelChange)="toggleType(type.value, $event)" />{{ type.label }}</label>
+          @for (type of types.active(); track type.code) {
+            <label class="check"><input type="checkbox" [name]="'mileage-' + type.code" [ngModel]="enabledTypes.has(type.code)" (ngModelChange)="toggleType(type.code, $event)" />{{ type.plural_name }}</label>
           }
         </div>
         <div class="row">
@@ -44,17 +46,16 @@ const TYPES: readonly { readonly value: RefundActivityType; readonly label: stri
       <footer><button class="button button--primary" [disabled]="saving() || !loaded">{{ saving() ? 'Salvataggio…' : 'Salva regole' }}</button><span class="feedback" [class.error]="errorMessage">{{ errorMessage || successMessage }}</span></footer>
     </form>
   `,
-  styles: `form{display:grid;gap:var(--sp-5);max-width:680px;padding:var(--sp-6)}p{color:var(--text-secondary);margin:0}label{display:grid;gap:var(--sp-2);max-width:280px}fieldset{border:var(--border-thin) solid var(--border-subtle);border-radius:var(--radius-lg);display:grid;gap:var(--sp-4);margin:0;padding:var(--sp-5)}legend{font-weight:600;padding:0 var(--sp-2)}.types{display:flex;flex-wrap:wrap;gap:var(--sp-5)}label.check{align-items:center;display:flex;gap:var(--sp-2)}.row{display:grid;gap:var(--sp-5);grid-template-columns:repeat(3,minmax(0,1fr))}.row label{max-width:none;min-width:0}.example{font-size:var(--text-sm)}input[type=checkbox]{min-height:auto;width:auto}@media (max-width:640px){.row{grid-template-columns:1fr}}input{box-sizing:border-box;min-width:0;width:100%;background:var(--bg-raised);border:var(--border-thin) solid var(--border-default);border-radius:var(--radius-md);color:var(--text-primary);min-height:40px;padding:0 var(--sp-3)}small{color:var(--text-secondary)}footer{align-items:center;display:flex;gap:var(--sp-3)}.feedback{color:var(--color-success);font-size:var(--text-sm)}.error{color:var(--color-danger)}`,
+  styles: `form{display:grid;gap:var(--sp-5);max-width:680px;padding:var(--sp-6)}p{color:var(--text-secondary);margin:0}label{display:grid;gap:var(--sp-2);max-width:280px}fieldset{border:var(--border-thin) solid var(--border-subtle);border-radius:var(--radius-lg);display:grid;gap:var(--sp-4);margin:0;padding:var(--sp-5)}legend{font-weight:600;padding:0 var(--sp-2)}.types{display:flex;flex-wrap:wrap;gap:var(--sp-5)}label.check{align-items:center;display:flex;gap:var(--sp-2)}.row{display:grid;gap:var(--sp-5);grid-template-columns:repeat(3,minmax(0,1fr))}.row label{max-width:none;min-width:0}.example{font-size:var(--text-sm)}.amounts{display:grid;gap:var(--sp-4);grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}.amounts label{max-width:none}.type-name{align-items:center;display:flex;gap:var(--sp-2)}.type-name i{border-radius:var(--radius-full);flex:none;height:10px;width:10px}input[type=checkbox]{min-height:auto;width:auto}@media (max-width:640px){.row{grid-template-columns:1fr}}input{box-sizing:border-box;min-width:0;width:100%;background:var(--bg-raised);border:var(--border-thin) solid var(--border-default);border-radius:var(--radius-md);color:var(--text-primary);min-height:40px;padding:0 var(--sp-3)}small{color:var(--text-secondary)}footer{align-items:center;display:flex;gap:var(--sp-3)}.feedback{color:var(--color-success);font-size:var(--text-sm)}.error{color:var(--color-danger)}`,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ActivityRefundRulesPageComponent {
   private readonly settings = inject(SettingsService);
   private readonly changeDetector = inject(ChangeDetectorRef);
-  protected rehearsal = '0.00';
-  protected concert = '0.00';
-  protected event = '0.00';
-  protected readonly types = TYPES;
-  protected enabledTypes = new Set<RefundActivityType>(['event']);
+  protected readonly types = inject(ActivityTypesService);
+  /** Amount per attendance by type code, as typed in the form. */
+  protected amounts: Record<string, string> = {};
+  protected enabledTypes = new Set<string>();
   protected ratePerKm = '0.00';
   protected bonusPct = 0;
   protected maxPassengers = 4;
@@ -65,6 +66,8 @@ export class ActivityRefundRulesPageComponent {
   private rules: ActivityRefundRules | null = null;
 
   constructor() {
+    // Fresh catalogue: a type may have been added in another tab.
+    this.types.refresh().subscribe({ next: () => this.changeDetector.markForCheck(), error: () => undefined });
     this.settings.activityRefundRules().subscribe({ next: (rules) => this.setForm(rules), error: (error: unknown) => { this.errorMessage = apiErrorMessage(error, 'Impossibile caricare le regole di rimborso.'); this.changeDetector.markForCheck(); } });
   }
 
@@ -78,19 +81,21 @@ export class ActivityRefundRulesPageComponent {
     }
     this.saving.set(true); this.successMessage = ''; this.errorMessage = '';
     const mileage = {
-      enabled_types: TYPES.map((t) => t.value).filter((t) => this.enabledTypes.has(t)),
+      // Archived types keep their setting: they are not shown, so they cannot be changed here.
+      enabled_types: [...this.enabledTypes],
       rate_per_km: Number(this.ratePerKm || 0).toFixed(2),
       passenger_bonus_pct: bonus,
       max_bonus_passengers: max,
     };
-    this.settings.saveActivityRefundRules({ ...this.rules, rehearsal: this.rehearsal, concert: this.concert, event: this.event, mileage }).subscribe({
+    const amounts = Object.fromEntries(Object.entries(this.amounts).map(([code, value]) => [code, Number(value || 0).toFixed(2)]));
+    this.settings.saveActivityRefundRules({ ...this.rules, amounts, mileage }).subscribe({
       next: (rules) => { this.setForm(rules); this.saving.set(false); this.successMessage = 'Regole di rimborso salvate.'; },
       error: (error: unknown) => { this.saving.set(false); this.errorMessage = apiErrorMessage(error, 'Salvataggio non riuscito.'); },
     });
   }
 
   private setForm(rules: ActivityRefundRules): void {
-    this.rules = rules; this.rehearsal = rules.rehearsal; this.concert = rules.concert; this.event = rules.event;
+    this.rules = rules; this.amounts = { ...rules.amounts };
     this.enabledTypes = new Set(rules.mileage.enabled_types); this.ratePerKm = rules.mileage.rate_per_km;
     this.bonusPct = rules.mileage.passenger_bonus_pct; this.maxPassengers = rules.mileage.max_bonus_passengers;
     this.loaded = true;
@@ -98,7 +103,7 @@ export class ActivityRefundRulesPageComponent {
     this.changeDetector.markForCheck();
   }
 
-  protected toggleType(type: RefundActivityType, enabled: boolean): void {
+  protected toggleType(type: string, enabled: boolean): void {
     const next = new Set(this.enabledTypes);
     if (enabled) next.add(type); else next.delete(type);
     this.enabledTypes = next;

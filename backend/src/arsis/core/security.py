@@ -63,9 +63,7 @@ def create_access_token(
     return jwt.encode(payload, secret_key, algorithm=JWT_ALGORITHM)
 
 
-def decode_access_token(
-    token: str, *, secret_key: str, not_before: datetime | None = None
-) -> int:
+def decode_access_token(token: str, *, secret_key: str, not_before: datetime | None = None) -> int:
     """Return the user ID; tokens issued before ``not_before`` are rejected."""
     try:
         payload = jwt.decode(
@@ -99,4 +97,3 @@ def create_refresh_token() -> str:
 
 def hash_refresh_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
-

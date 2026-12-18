@@ -77,9 +77,7 @@ class EnrollmentsService:
             )
             # The new enrollment and its siblings' ones may now get a discount.
             self._pricing.apply_rules(session, enrollment, actor_id=actor_id)
-            self._pricing.refresh_people(
-                session, [enrollment.student_person_id], actor_id=actor_id
-            )
+            self._pricing.refresh_people(session, [enrollment.student_person_id], actor_id=actor_id)
         return enrollment
 
     def update_enrollment(
@@ -168,9 +166,7 @@ class EnrollmentsService:
             session.expire_all()
             archived = self.get_enrollment(session, enrollment_id, include_archived=True)
             # Siblings may lose the discount this enrollment granted them.
-            self._pricing.refresh_people(
-                session, [archived.student_person_id], actor_id=actor_id
-            )
+            self._pricing.refresh_people(session, [archived.student_person_id], actor_id=actor_id)
             return archived
 
     def set_manual_discount(
@@ -188,8 +184,12 @@ class EnrollmentsService:
         with transaction(session):
             enrollment = self.get_enrollment(session, enrollment_id)
             self._pricing.set_manual(
-                session, enrollment, discount_type=discount_type, value=value,
-                reason=reason, actor_id=actor_id,
+                session,
+                enrollment,
+                discount_type=discount_type,
+                value=value,
+                reason=reason,
+                actor_id=actor_id,
             )
             return enrollment
 

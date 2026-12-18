@@ -27,7 +27,7 @@ class SchoolSummary(ApiModel):
 class UpcomingActivity(ApiModel):
     id: int
     title: str
-    type: Literal["rehearsal", "concert", "event"]
+    type: str = Field(description="Codice della tipologia di attività.")
     status: Literal["planned", "confirmed", "cancelled", "completed"]
     starts_at: str
     location: str | None

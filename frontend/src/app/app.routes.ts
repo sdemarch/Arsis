@@ -78,6 +78,11 @@ export const appRoutes: Routes = [
           import('./features/settings/discount-rules-page.component').then((module) => module.DiscountRulesPageComponent),
       },
       {
+        path: 'settings/activity-types',
+        loadComponent: () =>
+          import('./features/settings/activity-types-page.component').then((module) => module.ActivityTypesPageComponent),
+      },
+      {
         path: 'settings/activity-roles',
         loadComponent: () =>
           import('./features/settings/activity-roles-page.component').then((module) => module.ActivityRolesPageComponent),

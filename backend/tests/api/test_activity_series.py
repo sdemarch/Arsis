@@ -1,6 +1,5 @@
 """RB-22: recurring activities, created as a series of ordinary activities."""
 
-import json
 from collections.abc import Iterator
 
 import pytest
@@ -10,8 +9,9 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from arsis.auth.service import bootstrap_first_responsible
 from arsis.core.database import get_database_session
-from arsis.generated.models import AppSetting, Base
+from arsis.generated.models import Base
 from arsis.main import create_app
+from tests.support import seed_activity_catalogue
 
 RULE = {"frequency": "weekly", "interval": 1, "weekdays": [2, 5], "ends_on": "2026-12-18"}
 
@@ -32,24 +32,7 @@ def client(tmp_path) -> Iterator[TestClient]:
             password="correct horse battery staple",
         )
         # Recording attendance reads the refund rules (seeded by migrations in production).
-        session.add(
-            AppSetting(
-                key="activities.refund_rules",
-                value=json.dumps(
-                    {
-                        "rehearsal": "2.00",
-                        "concert": "0.00",
-                        "event": "0.00",
-                        "mileage": {
-                            "enabled_types": [],
-                            "rate_per_km": "0.00",
-                            "passenger_bonus_pct": 0,
-                            "max_bonus_passengers": 4,
-                        },
-                    }
-                ),
-            )
-        )
+        seed_activity_catalogue(session, rehearsal="2.00")
         session.commit()
 
     def override_session() -> Iterator[Session]:

@@ -15,7 +15,10 @@ def test_latest_release_uses_only_matching_windows_installer(monkeypatch) -> Non
             "tag_name": "v1.2.3",
             "body": "Novità",
             "assets": [
-                {"name": "source.zip", "browser_download_url": "https://example.invalid/source.zip"},
+                {
+                    "name": "source.zip",
+                    "browser_download_url": "https://example.invalid/source.zip",
+                },
                 {
                     "name": "Arsis-Setup-1.2.3.exe",
                     "browser_download_url": "https://example.invalid/Arsis-Setup-1.2.3.exe",

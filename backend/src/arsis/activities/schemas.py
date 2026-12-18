@@ -1,19 +1,21 @@
 """Public HTTP contracts for activities."""
 
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
 
 from arsis.activity_roles.schemas import BonusType
 from arsis.core.api_models import ApiModel, Money
 
-ActivityType = Literal["rehearsal", "concert", "event"]
+ActivityTypeCode = Annotated[
+    str, Field(min_length=1, max_length=50, description="Codice della tipologia di attività.")
+]
 ActivityStatus = Literal["planned", "confirmed", "cancelled", "completed"]
 
 
 class ActivityCreateRequest(ApiModel):
-    type: ActivityType
+    type: ActivityTypeCode
     title: str = Field(min_length=1, max_length=300)
     description: str | None = None
     starts_at: str = Field(min_length=16, max_length=40)
@@ -33,7 +35,7 @@ class ActivityCreateRequest(ApiModel):
 
 class ActivityUpdateRequest(ApiModel):
     version: int = Field(ge=1)
-    type: ActivityType | None = None
+    type: ActivityTypeCode | None = None
     title: str | None = Field(default=None, min_length=1, max_length=300)
     description: str | None = None
     starts_at: str | None = Field(default=None, min_length=16, max_length=40)
@@ -82,7 +84,7 @@ class SeriesPreviewResponse(ApiModel):
 
 
 class ActivitySeriesCreateRequest(ApiModel):
-    type: ActivityType
+    type: ActivityTypeCode
     title: str = Field(min_length=1, max_length=300)
     description: str | None = None
     location: str | None = None
@@ -127,7 +129,7 @@ class ActivitySeriesResponse(ApiModel):
 class SeriesFollowingUpdateRequest(ApiModel):
     """Changes applied to an occurrence and all the following ones (dates excluded)."""
 
-    type: ActivityType | None = None
+    type: ActivityTypeCode | None = None
     title: str | None = Field(default=None, min_length=1, max_length=300)
     description: str | None = None
     location: str | None = None
@@ -146,7 +148,7 @@ class SeriesBulkResponse(ApiModel):
 
 class ActivityResponse(ApiModel):
     id: int
-    type: ActivityType
+    type: ActivityTypeCode
     title: str
     description: str | None
     starts_at: str
@@ -264,7 +266,7 @@ class ActivityRoleSlotResponse(ApiModel):
 class ParticipationResponse(ApiModel):
     activity_id: int
     title: str
-    type: ActivityType
+    type: ActivityTypeCode
     starts_at: str
     status: ActivityStatus
     attendance: AttendanceStatus | None
@@ -282,9 +284,10 @@ class ParticipationResponse(ApiModel):
 class RefundSummaryRowResponse(ApiModel):
     person_id: int
     person_name: str
-    rehearsal: Decimal = Decimal("0.00")
-    concert: Decimal = Decimal("0.00")
-    event: Decimal = Decimal("0.00")
+    by_type: dict[str, Decimal] = Field(
+        default_factory=dict,
+        description="Quote per presenza, maggiorazioni dei ruoli comprese, per tipologia.",
+    )
     mileage: Decimal = Decimal("0.00")
     highway: Decimal = Decimal("0.00")
     distance_km: int = 0

@@ -87,9 +87,7 @@ def authenticate(
     normalized_email = normalize_email(email)
     now = utc_now()
     with transaction(session):
-        user = session.scalar(
-            select(User).where(func.lower(User.email) == normalized_email)
-        )
+        user = session.scalar(select(User).where(func.lower(User.email) == normalized_email))
         valid, updated_hash = verify_password(password, user.password_hash if user else None)
         if user is None or not valid or not user.is_active or user.archived_at is not None:
             raise UnauthorizedError()
@@ -134,15 +132,11 @@ def rotate_refresh_token(
             or refresh_session.revoked_at is not None
             or datetime.fromisoformat(refresh_session.expires_at.replace("Z", "+00:00")) <= now
         ):
-            raise UnauthorizedError(
-                "Sessione non valida o scaduta", code="INVALID_REFRESH_SESSION"
-            )
+            raise UnauthorizedError("Sessione non valida o scaduta", code="INVALID_REFRESH_SESSION")
 
         user = session.get(User, refresh_session.user_id)
         if user is None or not user.is_active or user.archived_at is not None:
-            raise UnauthorizedError(
-                "Sessione non valida o scaduta", code="INVALID_REFRESH_SESSION"
-            )
+            raise UnauthorizedError("Sessione non valida o scaduta", code="INVALID_REFRESH_SESSION")
 
         refresh_session.revoked_at = to_iso8601(now)
         replacement, replacement_token = _new_session(

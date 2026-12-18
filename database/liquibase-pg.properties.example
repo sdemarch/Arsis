@@ -1,0 +1,10 @@
+# Copy to liquibase-pg.properties (not versioned) or pass the same values on the
+# command line. Liquibase always connects as arsis_owner on a direct connection:
+# on Neon use the host WITHOUT "-pooler".
+changelog-file=changelog-pg/db.changelog-master.yaml
+url=jdbc:postgresql://localhost:5432/arsis
+username=arsis_owner
+password=
+driver=org.postgresql.Driver
+liquibase.hub.mode=off
+# Neon: jdbc:postgresql://ep-xxxx.eu-central-1.aws.neon.tech/arsis?sslmode=require&channelBinding=require

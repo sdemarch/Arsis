@@ -1,6 +1,6 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field, field_validator
 
@@ -34,40 +34,37 @@ class GeneralSettingsUpdateRequest(ApiModel):
         return normalized
 
 
-RefundActivityType = Literal["rehearsal", "concert", "event"]
-
-
-def _default_mileage_types() -> list[RefundActivityType]:
-    return ["event"]
+_Amount = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=2)]
 
 
 class MileageRules(ApiModel):
     """Fuel reimbursement for drivers: round-trip km of the place × rate, plus a bonus."""
 
-    enabled_types: list[RefundActivityType] = Field(default_factory=_default_mileage_types)
+    enabled_types: list[str] = Field(
+        default_factory=list, description="Codici delle tipologie con rimborso chilometrico."
+    )
     rate_per_km: Decimal = Field(default=Decimal("0.00"), ge=0, max_digits=8, decimal_places=2)
     passenger_bonus_pct: int = Field(default=0, ge=0, le=1_000)
     max_bonus_passengers: int = Field(default=4, ge=0, le=50)
 
     @field_validator("enabled_types")
     @classmethod
-    def deduplicate_types(cls, value: list[RefundActivityType]) -> list[RefundActivityType]:
-        order: tuple[RefundActivityType, ...] = ("rehearsal", "concert", "event")
-        return [item for item in order if item in value]
+    def deduplicate_types(cls, value: list[str]) -> list[str]:
+        return list(dict.fromkeys(value))
 
 
 class RefundRulesResponse(ApiModel):
-    rehearsal: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
-    concert: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
-    event: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
+    amounts: dict[str, _Amount] = Field(
+        description="Quota per presenza per codice di tipologia; ogni tipologia attiva è presente."
+    )
     mileage: MileageRules = Field(default_factory=MileageRules)
     version: int
 
 
 class RefundRulesUpdateRequest(ApiModel):
-    rehearsal: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
-    concert: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
-    event: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
+    amounts: dict[str, _Amount] = Field(
+        description="Quota per presenza per codice di tipologia; le tipologie omesse valgono 0."
+    )
     mileage: MileageRules | None = None
     version: int = Field(ge=1)
 
