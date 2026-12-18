@@ -1,6 +1,8 @@
 **
 !backend/pyproject.toml
 !backend/src/**
-!database/changelog/**
+!database/changelog-pg/**
+!scripts/liquibase_pg.py
+!scripts/release.sh
 **/__pycache__
 **/*.py[cod]

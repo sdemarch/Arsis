@@ -1,13 +1,9 @@
 [CmdletBinding()]
 param(
-    [ValidateSet("development", "runtime")]
-    [string]$Mode = "development",
     [ValidateRange(1, 65535)]
     [int]$BackendPort = 8000,
     [ValidateRange(1, 65535)]
-    [int]$FrontendPort = 4200,
-    [ValidateRange(1, 65535)]
-    [int]$RuntimePort = 8765
+    [int]$FrontendPort = 4200
 )
 
 # Windows counterpart of run-local.sh. It permits selecting free ports without
@@ -40,21 +36,8 @@ function Require-Command {
 Require-Command "py"
 Require-Command "npm.cmd"
 
-if (-not (Test-Path (Join-Path $projectRoot "data\arsis.db"))) {
-    throw "Database assente. Inizializzarlo prima con: .\scripts\init-db.ps1"
-}
-
-if ($Mode -eq "runtime") {
-    if (Test-PortInUse $RuntimePort) { throw "La porta runtime $RuntimePort è già in uso." }
-    Push-Location (Join-Path $projectRoot "frontend")
-    try { & npm.cmd run build; if ($LASTEXITCODE -ne 0) { throw "Build frontend non riuscita." } }
-    finally { Pop-Location }
-    Push-Location (Join-Path $projectRoot "backend")
-    try { & py -3.14 -m arsis.local_runtime --port $RuntimePort }
-    finally { Pop-Location }
-    exit $LASTEXITCODE
-}
-
+# The database is PostgreSQL (profile .env.local or ARSIS_ENV_FILE), already migrated
+# and provisioned: see docs/operations/sviluppo.md.
 if (Test-PortInUse $BackendPort) { throw "La porta backend $BackendPort è già in uso." }
 if (Test-PortInUse $FrontendPort) { throw "La porta frontend $FrontendPort è già in uso." }
 

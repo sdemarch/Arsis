@@ -2,24 +2,17 @@ from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from arsis.auth.service import bootstrap_first_responsible
 from arsis.core.database import get_database_session
-from arsis.generated.models import Base
 from arsis.main import create_app
 from tests.support import seed_activity_catalogue
 
 
 @pytest.fixture
-def client(tmp_path) -> Iterator[TestClient]:
-    engine = create_engine(
-        f"sqlite:///{(tmp_path / 'activity-roles.db').as_posix()}",
-        connect_args={"check_same_thread": False},
-    )
-    Base.metadata.create_all(engine)
-    factory = sessionmaker(bind=engine, expire_on_commit=False)
+def client(database: sessionmaker[Session]) -> Iterator[TestClient]:
+    factory = database
     with factory() as session:
         bootstrap_first_responsible(
             session,
@@ -47,7 +40,6 @@ def client(tmp_path) -> Iterator[TestClient]:
         )
         test_client.headers["Authorization"] = f"Bearer {login.json()['access_token']}"
         yield test_client
-    engine.dispose()
 
 
 def _role(client: TestClient, name: str, bonus_type: str | None, value: str | None) -> dict:

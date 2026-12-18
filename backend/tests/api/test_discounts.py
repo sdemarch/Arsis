@@ -5,24 +5,17 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from arsis.auth.service import bootstrap_first_responsible
 from arsis.core.database import get_database_session
 from arsis.discounts.calculation import age_on, discount_amount
-from arsis.generated.models import Base
 from arsis.main import create_app
 
 
 @pytest.fixture
-def client(tmp_path) -> Iterator[TestClient]:
-    engine = create_engine(
-        f"sqlite:///{(tmp_path / 'discounts.db').as_posix()}",
-        connect_args={"check_same_thread": False},
-    )
-    Base.metadata.create_all(engine)
-    factory = sessionmaker(bind=engine, expire_on_commit=False)
+def client(database: sessionmaker[Session]) -> Iterator[TestClient]:
+    factory = database
     with factory() as session:
         bootstrap_first_responsible(
             session,
@@ -48,7 +41,6 @@ def client(tmp_path) -> Iterator[TestClient]:
         )
         test_client.headers["Authorization"] = f"Bearer {login.json()['access_token']}"
         yield test_client
-    engine.dispose()
 
 
 def _person(
@@ -71,7 +63,7 @@ def _course(client: TestClient, teacher_id: int, fee: str, name: str = "Pianofor
         json={
             "name": name,
             "mode": "individual",
-            "category": "instrument",
+            "category": "ensemble",
             "teacher_person_id": teacher_id,
             "annual_fee": fee,
             "color": "#378ADD",

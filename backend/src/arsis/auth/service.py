@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from arsis.audit.service import record_audit_event
 from arsis.auth.schemas import AuthUser, normalize_email
-from arsis.core.config import Settings
+from arsis.core.config import Settings, get_settings
 from arsis.core.database import transaction
 from arsis.core.errors import ConflictError, UnauthorizedError
 from arsis.core.security import (
@@ -17,7 +17,7 @@ from arsis.core.security import (
     verify_password,
 )
 from arsis.core.time import to_iso8601, utc_now
-from arsis.generated.models import RefreshSession, User
+from arsis.generated.models import Association, AssociationMembership, RefreshSession, User
 
 
 @dataclass(frozen=True, slots=True)
@@ -206,6 +206,14 @@ def bootstrap_first_responsible(
                 "Il primo responsabile è già stato configurato",
                 code="BOOTSTRAP_ALREADY_COMPLETED",
             )
+        association_id = session.scalar(
+            select(Association.id).where(Association.slug == get_settings().association_slug)
+        )
+        if association_id is None:
+            raise ConflictError(
+                "L'associazione non è ancora stata creata: eseguire arsis-provision",
+                code="ASSOCIATION_NOT_PROVISIONED",
+            )
         user = User(
             email=normalized_email,
             password_hash=hash_password(password),
@@ -217,6 +225,15 @@ def bootstrap_first_responsible(
         )
         session.add(user)
         session.flush()
+        session.add(
+            AssociationMembership(
+                association_id=association_id,
+                user_id=user.id,
+                role="admin",
+                created_by=user.id,
+                updated_by=user.id,
+            )
+        )
         record_audit_event(
             session,
             action="auth.bootstrap",

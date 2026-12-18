@@ -3,13 +3,13 @@ from collections.abc import Iterator
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from arsis.auth.service import bootstrap_first_responsible, reset_password
 from arsis.core.database import get_database_session
 from arsis.core.errors import ConflictError
-from arsis.generated.models import Base, RefreshSession
+from arsis.generated.models import RefreshSession
 from arsis.main import create_app
 
 EMAIL = "responsabile@example.it"
@@ -17,13 +17,8 @@ PASSWORD = "correct horse battery staple"
 
 
 @pytest.fixture
-def auth_app(tmp_path) -> tuple[FastAPI, sessionmaker[Session]]:
-    engine = create_engine(
-        f"sqlite:///{(tmp_path / 'auth.db').as_posix()}",
-        connect_args={"check_same_thread": False},
-    )
-    Base.metadata.create_all(engine)
-    factory = sessionmaker(bind=engine, expire_on_commit=False)
+def auth_app(database: sessionmaker[Session]) -> tuple[FastAPI, sessionmaker[Session]]:
+    factory = database
     with factory() as session:
         bootstrap_first_responsible(
             session,
@@ -43,7 +38,6 @@ def auth_app(tmp_path) -> tuple[FastAPI, sessionmaker[Session]]:
     application = create_app()
     application.dependency_overrides[get_database_session] = override_session
     yield application, factory
-    engine.dispose()
 
 
 def _login(client: TestClient):

@@ -138,13 +138,12 @@ def main() -> None:
 
     root = Path(__file__).resolve().parents[1]
     profile = root / os.environ.get("ARSIS_ENV_FILE", ".env.local")
-    if not profile.is_file():
-        sys.exit(f"Profile not found: {profile}")
     # First value wins (setdefault): process env, then the profile, then .env.
+    # Without files (CI) everything comes from the process environment.
     load_dotenv(profile)
     load_dotenv(root / ".env")
     admin_url = require(args.admin_url_var)
-    print(f"profile: {profile.name}")
+    print(f"profile: {profile.name if profile.is_file() else '(environment only)'}")
     databases = args.databases or list(DEFAULT_DATABASES)
 
     with psycopg.connect(admin_url, autocommit=True) as conn:

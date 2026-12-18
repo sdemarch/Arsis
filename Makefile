@@ -1,8 +1,7 @@
-.PHONY: install dev dev-fe dev-be init-db seed bootstrap-admin reset-password setup-db build lint typecheck test test-fe test-be check-schema clean help
+.PHONY: install dev dev-fe dev-be migrate provision generate bootstrap-admin reset-password setup-db build lint typecheck test test-fe test-be check-schema clean help
 
 PYTHON ?= py -3.14
 NPM ?= npm
-POWERSHELL ?= powershell
 
 # ── Colori ──────────────────────────────────────────────────────────────────
 CYAN  := \033[0;36m
@@ -35,11 +34,15 @@ dev-be: ## Avvia solo il backend
 	cd backend && $(PYTHON) -m uvicorn arsis.main:app --reload --port 8000
 
 # ── Database ──────────────────────────────────────────────────────────────────
-init-db: ## Applica i changeset Liquibase e rigenera il codice backend
-	$(POWERSHELL) -NoProfile -ExecutionPolicy Bypass -File ./scripts/init-db.ps1
+migrate: ## Applica il changelog PostgreSQL ad arsis e arsis_test (profilo ARSIS_ENV_FILE)
+	$(PYTHON) ./scripts/liquibase_pg.py update
+	$(PYTHON) ./scripts/liquibase_pg.py update --url-var TEST_MIGRATION_DATABASE_URL
 
-seed: ## Inserisce o aggiorna i dati dimostrativi locali
-	$(POWERSHELL) -NoProfile -ExecutionPolicy Bypass -File ./scripts/seed-dev.ps1
+provision: ## Crea l'associazione configurata e i cataloghi predefiniti (idempotente)
+	cd backend && $(PYTHON) -m arsis.associations.provisioning
+
+generate: ## Rigenera modelli e DTO dallo schema PostgreSQL
+	$(PYTHON) ./scripts/generate_backend_schema.py
 
 bootstrap-admin: ## Crea in modo interattivo il primo responsabile
 	cd backend && $(PYTHON) -m arsis.auth.bootstrap --email "$(EMAIL)" --display-name "$(NAME)"
@@ -47,10 +50,9 @@ bootstrap-admin: ## Crea in modo interattivo il primo responsabile
 reset-password: ## Imposta in modo interattivo una nuova password (EMAIL=...)
 	cd backend && $(PYTHON) -m arsis.auth.reset_password --email "$(EMAIL)"
 
-setup-db: init-db seed ## Inizializza il database e applica il seed locale
+setup-db: migrate provision ## Applica il changelog e prepara l'associazione
 
-check-schema: ## Verifica changelog e codice generato
-	$(POWERSHELL) -NoProfile -ExecutionPolicy Bypass -File ./scripts/init-db.ps1 -ValidateOnly
+check-schema: ## Verifica che il codice generato corrisponda allo schema
 	$(PYTHON) ./scripts/generate_backend_schema.py --check
 
 # ── Build ────────────────────────────────────────────────────────────────────

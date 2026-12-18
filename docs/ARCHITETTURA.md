@@ -1,6 +1,6 @@
 # Arsis — Architettura
 
-_Aggiornato: 8 novembre 2026_
+_Aggiornato: 18 dicembre 2026_
 
 Come è costruita Arsis e perché. I requisiti di prodotto sono in
 [Specifica funzionale](SPECIFICA_FUNZIONALE.md); cosa è già implementato è in
@@ -11,47 +11,42 @@ le loro decisioni ancora valide sono riportate nella sezione 2.
 
 ## 1. Panoramica
 
-Arsis è un **monolite modulare installato sul PC dell'associazione**: un solo
-processo FastAPI serve l'API `/api/v1` e la SPA Angular compilata, legge e scrive
-un database SQLite locale e ascolta solo su `127.0.0.1`.
+Arsis è una **webapp multi-tenant a monolite modulare**: la SPA Angular è servita
+da Vercel, che inoltra `/api` e `/health` all'API FastAPI su Railway; i dati stanno
+in PostgreSQL su Neon, in uno schema condiviso fra le associazioni.
 
 ```mermaid
 flowchart LR
-    U[Responsabile] -->|browser, loopback| RT[arsis-local :8765]
-    RT --> SPA[Angular compilato]
-    RT --> API[FastAPI /api/v1]
+    U[Responsabile] -->|HTTPS| V[Vercel: Angular + middleware]
+    V -->|/api, /health| API[FastAPI /api/v1 su Railway]
     API --> SVC[Servizi di dominio]
     SVC --> REPO[Repository SQLAlchemy]
-    REPO --> DB[(SQLite WAL)]
-    API --> SAVE[Salvataggi .arsis-save]
-    RT --> MIG[Migratore changelog]
-    MIG --> DB
+    REPO -->|arsis_app, pooler| DB[(Neon PostgreSQL, RLS)]
+    REL[release.sh: Liquibase + arsis-provision] -->|arsis_owner, arsis_platform| DB
 ```
 
 - Angular gestisce presentazione, navigazione e validazioni immediate.
 - FastAPI applica autenticazione, validazioni definitive e regole di business.
-- SQLite garantisce persistenza, vincoli e transazioni; solo il backend apre il file.
+- PostgreSQL garantisce persistenza, vincoli, transazioni e isolamento fra
+  associazioni (FK composte e row-level security).
 - L'API è l'unico canale fra frontend e dati.
 
-Non sono previsti microservizi, code, real-time né funzionamento multi-istanza.
+Non sono previsti microservizi, code né real-time. Dettagli e avanzamento della
+parte multi-tenant in [Piano database multi-tenant](PIANO_DB_MULTITENANT.md).
 
 ## 2. Decisioni
 
 | Tema | Decisione | Origine |
 |---|---|---|
 | Stack | Python 3.14, FastAPI 0.140, SQLAlchemy 2.0 sincrono (`<2.1`), Pydantic 2; Angular 22 standalone, TypeScript strict, Node.js 24 | ADR 0001 |
-| Database | SQLite al posto di PostgreSQL; niente Docker né servizio database | ADR 0002 |
-| Distribuzione | Eseguibile Windows on-premise, Angular servito dal backend, un solo worker | ADR 0002 |
-| Migrazioni | Changelog Liquibase come fonte autorevole dello schema; in produzione lo applica `arsis.core.migrations`, senza Java | 7a |
+| Database | PostgreSQL su Neon, schema unico condiviso con `association_id`, FK composte e RLS (supera ADR 0002, che sceglieva SQLite) | 8 |
+| Distribuzione | Webapp: API su Railway, Angular su Vercel con proxy `/api` (supera l'eseguibile Windows on-premise di ADR 0002) | 8 |
+| Migrazioni | Changelog Liquibase `database/changelog-pg/` come fonte autorevole dello schema; applicato nella fase di rilascio, mai all'avvio | 8 |
 | JSON | `snake_case`, ID interi, timestamp ISO 8601 | ADR 0003 |
 | Autenticazione | Argon2id, access token JWT breve in memoria, refresh token ruotato in cookie HttpOnly | ADR 0004 |
 | Primo accesso | Il primo responsabile si crea dalla pagina di accesso su un database vuoto | 7a |
-| Salvataggi | Export/import `.arsis-save` dall'interfaccia, in modalità manutenzione | 7b-1 |
-
-Quando cambiare: un ritorno a PostgreSQL (con migrazione dei dati) andrà
-valutato se crescono scritture simultanee, istanze o requisiti di disponibilità.
-Per una pubblicazione in rete servono HTTPS, reverse proxy, CORS ristretto e
-backup lato server. API e servizi restano indipendenti dal tipo di database.
+| Backup | Affidati a Neon (ripristino a un punto nel tempo); `.arsis-save` rimosso | 8 |
+| Orari | `timestamptz` nel database; l'API scambia gli orari di attività e lezioni come ora locale di `APP_TIMEZONE` | 8 |
 
 ## 3. Backend
 
@@ -60,14 +55,12 @@ backup lato server. API e servizi restano indipendenti dal tipo di database.
 ```text
 backend/src/arsis/
 ├── main.py              # create_app(): middleware, router, SPA
-├── local_runtime.py     # arsis-local: avvio, singola istanza, migrazioni
-├── migrate.py           # arsis-migrate
-├── core/                # config, database, errori, sicurezza, migrazioni,
-│                        # backup, salvataggi, manutenzione, request ID, log
+├── core/                # config, database, contesto tenant, tipi colonna,
+│                        # errori, sicurezza, request ID, log
+├── associations/        # provisioning (arsis-provision) e cataloghi predefiniti
 ├── generated/           # modelli SQLAlchemy e DTO generati dallo schema (non modificare)
 ├── auth/  people/  catalogues/  activities/  school/
-├── accounting/  dashboard/  settings/  maintenance/  audit/
-└── dev/                 # seed dimostrativo
+└── accounting/  dashboard/  settings/  audit/  …
 ```
 
 Ogni modulo funzionale contiene, quando serve, `router.py` (HTTP), `schemas.py`
@@ -84,42 +77,44 @@ Regole:
 
 ### 3.2 Configurazione
 
-`Settings` (`core/config.py`) legge l'ambiente e il file `.env` della radice
-(modello in `.env.example`, senza segreti). Variabili principali: `APP_ENV`,
-`APP_SECRET_KEY`, `ARSIS_DATA_DIR`, `SERVE_FRONTEND`, `LOCAL_BIND_HOST`,
-`LOCAL_BIND_PORT`, `ALLOWED_ORIGINS`, `ACCESS_TOKEN_TTL`, `REFRESH_TOKEN_TTL`,
-`LOG_LEVEL`. In staging e produzione una chiave d'esempio blocca l'avvio; il
-runtime locale la sostituisce con `secret.key` generata per installazione.
+`Settings` (`core/config.py`) legge l'ambiente, il file `.env` della radice e il
+profilo `ARSIS_ENV_FILE` (predefinito `.env.local`), con modello in `.env.example`
+senza segreti. Variabili principali: `APP_ENV`, `APP_SECRET_KEY`, `DATABASE_URL`,
+`PLATFORM_DATABASE_URL`, `MIGRATION_DATABASE_URL`, `DATABASE_POOL_SIZE`,
+`ASSOCIATION_SLUG`, `ASSOCIATION_NAME`, `APP_TIMEZONE`, `SERVE_FRONTEND`,
+`ALLOWED_ORIGINS`, `ACCESS_TOKEN_TTL`, `REFRESH_TOKEN_TTL`, `LOG_LEVEL`. In staging
+e produzione una chiave d'esempio blocca l'avvio.
 
-### 3.3 Cartella dati
+### 3.3 Contesto dell'associazione
 
-Tutto ciò che appartiene all'utente sta in `ARSIS_DATA_DIR`, predefinita `data/`
-nel repository e `%LOCALAPPDATA%\Arsis` nell'exe; mai accanto al binario.
+Ogni dato di dominio appartiene a un'associazione. `core/tenant.py` imposta
+`set_config('arsis.association_id', …, true)` all'inizio di ogni transazione di
+sessione: il valore è locale alla transazione, quindi sicuro con il pooler Neon
+(PgBouncer in transaction mode). Le policy RLS usano `arsis_current_association()`,
+che è anche il default di `association_id`.
 
-| Percorso | Contenuto |
-|---|---|
-| `arsis.db` | database SQLite |
-| `attachments/` | allegati (oggi vuota) |
-| `backups/` | `pre-migrazione-*.db` e `pre-import-*.arsis-save` |
-| `secret.key` | chiave di firma dei token |
-| `logs/arsis.log` | output dell'exe senza console |
-| `tmp/` | file temporanei di export e import |
-
-Regole per le nuove funzioni: ogni dato persistente va nel database o in questa
-cartella; gli allegati usano percorsi relativi; ogni nuova area con file va inclusa
-nei salvataggi `.arsis-save`. Il database non va su OneDrive, NAS o share di rete.
+Per ora ogni richiesta lavora nell'associazione `ASSOCIATION_SLUG` (predefinita
+`associazione`); uno slug sconosciuto non vede né scrive alcuna riga (fail closed).
+Membership e cambio associazione sono il passo 6 del
+[piano database](PIANO_DB_MULTITENANT.md#ordine-di-lavoro). Nessun dato persistente
+va sul file system del container.
 
 ## 4. Database
 
 ### 4.1 Convenzioni
 
-- SQLite con `foreign_keys=ON`, journal WAL, `busy_timeout` e transazioni brevi.
-- Chiavi primarie `INTEGER PRIMARY KEY`; nomi in `snake_case`.
-- Timestamp tecnici in UTC ISO 8601 (`…Z`). Gli orari di dominio (`starts_at`
-  di attività e lezioni) conservano l'ora locale con il fuso
-  (`2026-11-08T20:45:00+01:00`): i primi dieci caratteri sono la data locale.
-- Date di dominio `YYYY-MM-DD`.
-- Importi `NUMERIC`, mai floating point: i modelli li leggono come
+- PostgreSQL 18, driver `psycopg` 3 sincrono, pool piccolo (`DATABASE_POOL_SIZE`)
+  davanti al pooler Neon, prepared statement automatici disattivati; transazioni brevi.
+- Chiavi primarie `bigint` identity, `UNIQUE (association_id, id)` e FK composte
+  sulle tabelle del tenant; nomi in `snake_case`.
+- I servizi lavorano con stringhe ISO grazie ai tipi di `core/db_types.py`:
+  timestamp tecnici `timestamptz` restituiti in UTC (`…Z`, `UtcTimestamp`); orari di
+  dominio (`starts_at`/`ends_at` di attività e lezioni) `timestamptz` restituiti come
+  ora locale di `APP_TIMEZONE` senza offset (`2026-11-08T20:45`, `LocalTimestamp`),
+  mentre un valore senza offset in ingresso è interpretato in quel fuso; i primi
+  dieci caratteri sono la data locale. JSON in `jsonb` (`JsonText`).
+- Date di dominio `date`, scambiate come `YYYY-MM-DD` (`IsoDate`; orari `IsoTime`).
+- Importi `numeric`, mai floating point: i modelli li leggono come
   `Numeric(scale=2)` e l'API li restituisce come stringa (`"180.50"`, tipo `Money`).
 - Stati come stringhe con vincoli `CHECK`.
 - Foreign key `RESTRICT`/`NO ACTION`; nessuna cascata sulle entità di dominio.
@@ -138,12 +133,14 @@ Colonne comuni delle tabelle principali: `created_at`, `created_by`,
 
 ### 4.3 Schema
 
-Le tabelle sono definite in `database/changelog/changes/0001…0008-*.sql`.
+Le tabelle sono definite in `database/changelog-pg/changes/` (baseline `0001`,
+trigger `0002`, ruoli e RLS `0003`); l'elenco completo, con la classificazione fra
+tabelle globali e del tenant, è nel [piano database](PIANO_DB_MULTITENANT.md).
 Regole di dominio che lo schema o i servizi garantiscono:
 
 | Area | Tabelle | Regole |
 |---|---|---|
-| Sicurezza | `users`, `refresh_sessions` | email univoca senza distinzione di maiuscole; refresh token solo come hash SHA-256 |
+| Sicurezza | `associations`, `association_memberships`, `users`, `refresh_sessions` | tabelle globali, senza RLS; email univoca senza distinzione di maiuscole; refresh token solo come hash SHA-256 |
 | Anagrafica | `people`, `person_roles`, `musicians`, `students`, `teachers`, `associated_contacts` | un ruolo attivo per tipo e persona; contatto associato diverso dalla persona e senza duplicati attivi |
 | Cataloghi | `sections`, `instruments`, `musician_instruments` | nomi univoci fra gli attivi; ogni strumento ha una sezione; le sezioni del musicante derivano dagli strumenti; al massimo uno strumento principale |
 | Attività | `activities`, `activity_participants` | coppia attività–persona univoca; i convocati sono materializzati e non cambiano se cambia il ruolo |
@@ -167,20 +164,20 @@ verifiche. Il saldo finale non è memorizzato: saldo iniziale + entrate − usci
 
 ### 4.4 Migrazioni e codice generato
 
-- Il changelog (`database/changelog/db.changelog-master.yaml` + formatted SQL in
+- Il changelog (`database/changelog-pg/db.changelog-master.yaml` + formatted SQL in
   `changes/`) è l'unica fonte dello schema. FastAPI non usa `create_all()`.
 - Ogni changeset ha ID stabile, autore, una sola responsabilità; quelli già
-  applicati non si modificano, le correzioni sono nuovi changeset.
-- **Sviluppo:** `scripts/init-db.ps1` applica il changelog con Liquibase (Java 17+)
-  e rigenera `arsis/generated/` con `scripts/generate_backend_schema.py`.
-- **Runtime:** `arsis.core.migrations` legge lo stesso changelog e scrive nella
-  stessa `DATABASECHANGELOG` (checksum vuoto, completato da Liquibase al primo
-  passaggio). Prima di migrare copia il database in `backups/`; ogni changeset ha
-  una transazione propria; un database con changeset sconosciuti (versione più
-  recente) viene rifiutato.
+  applicati non si modificano, le correzioni sono nuovi changeset additivi.
+- **Sviluppo:** `scripts/liquibase_pg.py update` applica il changelog come
+  `arsis_owner` (Java 17+); `scripts/generate_backend_schema.py` rigenera
+  `arsis/generated/` dalla reflection dello schema PostgreSQL. `association_id` è
+  escluso dalla chiave primaria ORM e dai DTO di creazione e aggiornamento.
+- **Rilascio:** `scripts/release.sh` (pre-deploy Railway) applica il changelog e
+  poi `arsis-provision`; un errore ferma il deploy.
 - **Coerenza:** i modelli generati contengono `SCHEMA_FINGERPRINT`;
-  `generate_backend_schema.py --check` e `database/tests/verify_schema.py` girano
-  in CI su un database creato da `arsis-migrate`.
+  `generate_backend_schema.py --check` gira in CI su un database creato da zero.
+- **Cataloghi predefiniti:** non stanno nelle migrazioni; li crea `arsis-provision`
+  per ogni associazione (`associations/defaults.py`).
 
 ## 5. Contratto API
 
@@ -210,7 +207,7 @@ Errori, sempre nella stessa forma:
 `message` è presentabile all'utente; `code` serve al frontend per i casi noti.
 Gli errori inattesi rispondono con un messaggio generico, i dettagli restano nei
 log. Codici: `401` non autenticato, `404` assente, `409` conflitto di dominio o
-versione, `422` validazione, `429` troppi tentativi, `503` manutenzione in corso.
+versione, `422` validazione, `429` troppi tentativi.
 
 ### 5.2 Endpoint
 
@@ -230,7 +227,6 @@ logout e setup. "Archivia" è un `DELETE` che imposta `archived_at`.
 | Contabilità | `GET`/`POST /accounting/categories`, `PATCH`/`DELETE /accounting/categories/{id}`; `GET`/`POST /accounting/movements` (anno, mese, conto, verso, categoria, persona, corso, `q`, `is_highlighted`), `PATCH`/`DELETE /accounting/movements/{id}`; `GET`/`PUT /accounting/opening-balances/{year}`; `GET /accounting/summary/{year}` |
 | Dashboard | `GET /dashboard/summary?on=` |
 | Configurazioni | `GET`/`PUT /settings/general`, `GET`/`POST /settings/responsible-users`, `PATCH /settings/responsible-users/{id}` |
-| Salvataggi | `GET /maintenance/saves/export`, `POST /maintenance/saves/inspect`, `POST /maintenance/saves/import` |
 
 Note:
 
@@ -261,16 +257,18 @@ Note:
   archiviazione hanno effetto subito. Un solo ruolo, `responsible`, verificato in
   modo centralizzato (`CurrentUser`).
 - **Primo avvio:** `POST /auth/setup` crea il primo responsabile solo se non
-  esistono utenti; `arsis-bootstrap-admin` fa lo stesso da riga di comando.
+  esistono utenti, con membership `admin` nell'associazione configurata
+  (`ASSOCIATION_NOT_PROVISIONED` se `arsis-provision` non è stato eseguito);
+  `arsis-bootstrap-admin` fa lo stesso da riga di comando.
 - **Accessi falliti:** al massimo 5 per indirizzo e account e 20 per indirizzo in
   15 minuti, poi `429` con `Retry-After` (in memoria).
-- **Chiave di firma:** `secret.key` generata per installazione.
-- **Import di un salvataggio:** richiede la password e revoca i token emessi
-  prima dell'import.
-- **Rete:** binding solo loopback; CORS limitato a `ALLOWED_ORIGINS` (serve solo
-  in sviluppo).
+- **Chiave di firma:** `APP_SECRET_KEY`, casuale e obbligatoria in staging e
+  produzione (segreto Railway).
+- **Database:** l'API si collega come `arsis_app` (solo DML, soggetta a RLS);
+  provisioning come `arsis_platform`; schema e migrazioni come `arsis_owner`.
+- **Rete:** HTTPS su Vercel e Railway; CORS limitato a `ALLOWED_ORIGINS`.
 - **Dati personali:** raccogliere solo i dati previsti, niente dati personali
-  nei log, dati sintetici in sviluppo (`arsis-seed`), salvataggi da custodire.
+  nei log, dati sintetici in sviluppo.
 
 ## 7. Frontend
 
@@ -310,7 +308,7 @@ frontend/src/
 | `/school/courses`, `/school/enrollments`, `/school/lessons` (+ `/new`, `/:id`), `/school/lessons/:id/attendance` | scuola |
 | `/archive` | collegamento Google Drive |
 | `/accounting?tab=register\|balance` | prima nota e bilancio |
-| `/settings`, `/settings/catalogues`, `/settings/accounting-categories`, `/settings/saves` | configurazioni |
+| `/settings`, `/settings/catalogues`, `/settings/accounting-categories` | configurazioni |
 
 La shell ha topbar con le sei aree e sidebar dell'area attiva (`navigation.ts`).
 Configurazioni ha una sidebar ma nessuna voce nella topbar: si apre dal menu
@@ -326,28 +324,23 @@ utente.
 - Accessibilità: label esplicite, focus visibile, stati non affidati al solo
   colore, `prefers-reduced-motion` rispettato.
 
-## 8. Runtime locale e manutenzione
+## 8. Deploy
 
-`arsis-local` (exe: `Arsis.exe`) all'avvio:
+- **API:** immagine `Dockerfile` (Python 3.14, Liquibase 5.0.3 con Java, driver JDBC
+  PostgreSQL 42.7.13) su Railway; `railway.json` esegue `sh scripts/release.sh` come
+  `preDeployCommand` (changelog, poi provisioning) e controlla `/health/ready`.
+- **Frontend:** Vercel; `frontend/middleware.js` inoltra `/api` e `/health` a
+  `BACKEND_URL`.
+- **Ambienti:** staging = branch `dev` (Railway `arsis-staging`, Neon `dev`, preview
+  Vercel); produzione = `master` (Neon `production`, production Vercel).
+- **Backup:** ripristino a un punto nel tempo di Neon
+  ([Backup e ripristino](operations/salvataggi.md)).
 
-1. usa o crea `secret.key` se la chiave configurata è quella d'esempio;
-2. se sulla porta risponde già Arsis apre solo il browser; se la porta è di un
-   altro programma mostra un errore;
-3. applica le migrazioni mancanti, con backup;
-4. serve API e SPA su `127.0.0.1:8765` e apre il browser.
-
-Gli errori bloccanti compaiono in una finestra nell'exe, su stderr altrimenti.
-
-**Modalità manutenzione** (`core/maintenance.py`): un middleware conta le
-richieste `/api/`. L'import di un salvataggio attende la fine delle altre (30 s,
-poi `409 MAINTENANCE_BUSY`), risponde `503 MAINTENANCE_IN_PROGRESS` a quelle nuove,
-chiude le connessioni, sostituisce il file e lascia che il motore si ricrei alla
-richiesta successiva. Dettagli in [Salvataggi](operations/salvataggi.md).
+Procedura in [Rilascio](operations/rilascio.md).
 
 ## 9. Log, audit e health
 
-- Log su stdout (file `logs/arsis.log` nell'exe) con request ID; stack trace solo
-  nei log; niente password né token.
+- Log su stdout con request ID; stack trace solo nei log; niente password né token.
 - `GET /health/live`: processo avviato. `GET /health/ready`: database
   raggiungibile. La shell mostra lo stato del database.
 - Audit (`audit_events`, `arsis.audit.service`) nella stessa transazione per:
@@ -356,21 +349,24 @@ richiesta successiva. Dettagli in [Salvataggi](operations/salvataggi.md).
 
 ## 10. Test e CI
 
-- **Backend:** `pytest` con test unitari (servizi, migratore, salvataggi,
-  launcher) e di API (database SQLite temporaneo). Ruff e mypy strict.
-- **CI** (`.github/workflows/ci.yml`, su ogni PR): Ruff, mypy, pytest; database
-  creato da `arsis-migrate`, confrontato con i modelli generati e con
-  `verify_schema.py`; `npm ci` e build Angular.
+- **Backend:** `pytest` con test unitari e di API sul database PostgreSQL
+  `arsis_test`: la fixture `database` svuota le tabelle e crea l'associazione (senza
+  cataloghi predefiniti); le sessioni usano `arsis_app`, quindi RLS è attiva. Alcuni
+  test unitari di helper SQLAlchemy generici usano SQLite in memoria. Ruff e mypy strict.
+- **CI** (`.github/workflows/ci.yml`, su ogni PR): servizio `postgres:18`, ruoli e
+  database con `pg_bootstrap.py`, changelog applicato con l'immagine Docker su
+  `arsis` e `arsis_test`; Ruff, mypy, pytest, `generate_backend_schema.py --check`;
+  `npm ci` e build Angular.
 - Mancano test frontend ed end-to-end: vedi [TODO](TODO.md).
 
 Flussi end-to-end da coprire: accesso e primo avvio; persona con più ruoli;
 contatto associato; strumenti e sezioni; attività con convocati e presenze;
 corso, iscrizione e agevolazione; lezione e registro presenze; prima nota e
-bilancio; archiviazione senza perdita dello storico; archivio Drive; export e
-import di un salvataggio.
+bilancio; archiviazione senza perdita dello storico; archivio Drive; isolamento
+fra due associazioni.
 
 ## 11. Fuori perimetro tecnico
 
 Microservizi, code e broker, event sourcing, GraphQL, WebSocket, app mobile
-nativa, offline, integrazione API con Google Drive, multi-tenancy, generazione
-automatica di rate, crediti e compensi.
+nativa, offline, integrazione API con Google Drive, schema o database separati per
+associazione, generazione automatica di rate, crediti e compensi.

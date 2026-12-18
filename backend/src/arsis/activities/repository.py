@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from sqlalchemy import Select, func, or_, select
 from sqlalchemy.orm import Session
 
+from arsis.core.db_types import local_date
 from arsis.generated.models import Activity, ActivitySeries
 
 
@@ -29,12 +30,11 @@ class ActivitiesRepository:
         statement: Select[tuple[Activity]] = select(Activity)
         if not include_archived:
             statement = statement.where(Activity.archived_at.is_(None))
-        # starts_at keeps the local date in its first ten characters, whatever the offset.
-        local_date = func.substr(Activity.starts_at, 1, 10)
+        day = local_date(Activity.starts_at)
         if starts_from:
-            statement = statement.where(local_date >= starts_from)
+            statement = statement.where(day >= starts_from)
         if starts_to:
-            statement = statement.where(local_date <= starts_to)
+            statement = statement.where(day <= starts_to)
         if search and (query := search.strip()):
             pattern = f"%{query.casefold()}%"
             statement = statement.where(

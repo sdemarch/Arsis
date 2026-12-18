@@ -5,12 +5,10 @@ from collections.abc import Iterator
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from arsis.auth.service import bootstrap_first_responsible
 from arsis.core.database import get_database_session
-from arsis.generated.models import Base
 from arsis.main import create_app
 from tests.support import seed_activity_catalogue
 
@@ -28,13 +26,8 @@ RULES = {
 
 
 @pytest.fixture
-def app(tmp_path) -> Iterator[FastAPI]:
-    engine = create_engine(
-        f"sqlite:///{(tmp_path / 'mileage.db').as_posix()}",
-        connect_args={"check_same_thread": False},
-    )
-    Base.metadata.create_all(engine)
-    factory = sessionmaker(bind=engine, expire_on_commit=False)
+def app(database: sessionmaker[Session]) -> Iterator[FastAPI]:
+    factory = database
     with factory() as session:
         bootstrap_first_responsible(
             session,
@@ -62,7 +55,6 @@ def app(tmp_path) -> Iterator[FastAPI]:
     application = create_app()
     application.dependency_overrides[get_database_session] = override_session
     yield application
-    engine.dispose()
 
 
 @pytest.fixture

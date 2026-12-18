@@ -1,24 +1,37 @@
-"""Generate SQLAlchemy models and Pydantic DTOs from the migrated SQLite schema."""
+"""Generate SQLAlchemy models and Pydantic DTOs from the migrated PostgreSQL schema.
+
+Reads the schema Liquibase applied (database/changelog-pg) through SQLAlchemy
+reflection, connecting with MIGRATION_DATABASE_URL from the environment or from the
+profile (ARSIS_ENV_FILE, default .env.local). Dates, times, instants and JSON are
+mapped to the string-based types of arsis.core.db_types.
+"""
 
 from __future__ import annotations
 
 import argparse
 import hashlib
-import sqlite3
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
+from sqlalchemy import create_engine, inspect
+from sqlalchemy import types as sqltypes
+from sqlalchemy.dialects import postgresql
+
 PROJECT_ROOT: Final = Path(__file__).resolve().parents[1]
-DEFAULT_DATABASE: Final = PROJECT_ROOT / "data" / "arsis.db"
 DEFAULT_OUTPUT: Final = PROJECT_ROOT / "backend" / "src" / "arsis" / "generated"
 IGNORED_TABLES: Final = {"databasechangelog", "databasechangeloglock"}
+TENANT_COLUMN: Final = "association_id"
+# Scheduled instants: exchanged with the offset of the association's time zone.
+LOCAL_INSTANTS: Final = {"starts_at", "ends_at"}
 
 
 @dataclass(frozen=True)
 class Column:
     name: str
-    declared_type: str
+    python_type: str
+    sqlalchemy_type: str
     nullable: bool
     default: str | None
     primary_key: bool
@@ -26,8 +39,9 @@ class Column:
 
 @dataclass(frozen=True)
 class ForeignKeyDefinition:
+    columns: tuple[str, ...]
     target_table: str
-    target_column: str
+    target_columns: tuple[str, ...]
     on_delete: str | None
 
 
@@ -35,11 +49,17 @@ class ForeignKeyDefinition:
 class TableDefinition:
     name: str
     columns: tuple[Column, ...]
-    foreign_keys: dict[str, ForeignKeyDefinition]
+    foreign_keys: tuple[ForeignKeyDefinition, ...]
 
+    def single_foreign_key(self, column: str) -> ForeignKeyDefinition | None:
+        for foreign_key in self.foreign_keys:
+            if foreign_key.columns == (column,):
+                return foreign_key
+        return None
 
-def quote_identifier(identifier: str) -> str:
-    return '"' + identifier.replace('"', '""') + '"'
+    @property
+    def composite_foreign_keys(self) -> tuple[ForeignKeyDefinition, ...]:
+        return tuple(fk for fk in self.foreign_keys if len(fk.columns) > 1)
 
 
 def class_name(table_name: str) -> str:
@@ -59,73 +79,110 @@ def class_name(table_name: str) -> str:
     return "".join(word.capitalize() for word in words)
 
 
-def read_schema(database_path: Path) -> tuple[tuple[TableDefinition, ...], str]:
-    if not database_path.is_file():
-        raise FileNotFoundError(
-            f"Database non trovato: {database_path}. Eseguire prima scripts/init-db.ps1."
-        )
+def map_type(column_name: str, column_type: sqltypes.TypeEngine[object]) -> tuple[str, str]:
+    if isinstance(column_type, postgresql.JSONB):
+        return "str", "JsonText"
+    if isinstance(column_type, sqltypes.DateTime):
+        return "str", "LocalTimestamp" if column_name in LOCAL_INSTANTS else "UtcTimestamp"
+    if isinstance(column_type, sqltypes.Date):
+        return "str", "IsoDate"
+    if isinstance(column_type, sqltypes.Time):
+        return "str", "IsoTime"
+    if isinstance(column_type, sqltypes.Boolean):
+        return "bool", "Boolean"
+    if isinstance(column_type, sqltypes.BigInteger):
+        return "int", "BigInteger"
+    if isinstance(column_type, sqltypes.Integer):
+        return "int", "Integer"
+    if isinstance(column_type, sqltypes.Numeric):
+        precision, scale = column_type.precision, column_type.scale
+        if precision is not None:
+            return "Decimal", f"Numeric({precision}, {scale or 0})"
+        return "Decimal", "Numeric"
+    if isinstance(column_type, sqltypes.Float):
+        return "float", "Float"
+    if isinstance(column_type, sqltypes.LargeBinary):
+        return "bytes", "LargeBinary"
+    if isinstance(column_type, sqltypes.String):
+        return "str", "Text"
+    raise ValueError(f"Tipo non gestito per {column_name}: {column_type!r}")
 
-    with sqlite3.connect(database_path) as connection:
-        table_rows = connection.execute(
-            """
-            SELECT name, sql
-            FROM sqlite_master
-            WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
-            ORDER BY name
-            """
-        ).fetchall()
-        application_rows = [
-            (name, sql)
-            for name, sql in table_rows
-            if name.casefold() not in IGNORED_TABLES
-        ]
+
+def read_env(path: Path) -> dict[str, str]:
+    values: dict[str, str] = {}
+    if path.is_file():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                key, value = line.split("=", 1)
+                values[key.strip()] = value.strip().strip('"').strip("'")
+    return values
+
+
+def database_url(explicit: str | None) -> str:
+    profile = PROJECT_ROOT / os.environ.get("ARSIS_ENV_FILE", ".env.local")
+    url = (
+        explicit
+        or os.environ.get("MIGRATION_DATABASE_URL")
+        or read_env(profile).get("MIGRATION_DATABASE_URL")
+    )
+    if not url:
+        raise SystemExit(f"MIGRATION_DATABASE_URL non impostato (ambiente o {profile.name}).")
+    for scheme in ("postgresql://", "postgres://"):
+        if url.startswith(scheme):
+            return "postgresql+psycopg://" + url[len(scheme) :]
+    return url
+
+
+def read_schema(url: str) -> tuple[tuple[TableDefinition, ...], str]:
+    engine = create_engine(url)
+    try:
+        inspector = inspect(engine)
         definitions: list[TableDefinition] = []
-
-        for table_name, _ in application_rows:
-            table_literal = quote_identifier(table_name)
-            column_rows = connection.execute(f"PRAGMA table_xinfo({table_literal})").fetchall()
-            foreign_key_rows = connection.execute(
-                f"PRAGMA foreign_key_list({table_literal})"
-            ).fetchall()
-            foreign_keys = {
-                row[3]: ForeignKeyDefinition(
-                    target_table=row[2],
-                    target_column=row[4],
-                    on_delete=None if row[6] == "NO ACTION" else row[6],
+        for table_name in sorted(inspector.get_table_names()):
+            if table_name.casefold() in IGNORED_TABLES:
+                continue
+            primary_key = tuple(inspector.get_pk_constraint(table_name)["constrained_columns"])
+            # The ORM identifies tenant rows by their own key: RLS already scopes every
+            # session to one association, so association_id stays out of the mapper key.
+            mapper_key = tuple(c for c in primary_key if c != TENANT_COLUMN) or primary_key
+            columns = []
+            for column in inspector.get_columns(table_name):
+                python_type, sqlalchemy_type = map_type(column["name"], column["type"])
+                columns.append(
+                    Column(
+                        name=column["name"],
+                        python_type=python_type,
+                        sqlalchemy_type=sqlalchemy_type,
+                        nullable=bool(column["nullable"]),
+                        default=column["default"],
+                        primary_key=column["name"] in mapper_key,
+                    )
                 )
-                for row in foreign_key_rows
-            }
-            columns = tuple(
-                Column(
-                    name=row[1],
-                    declared_type=row[2] or "TEXT",
-                    nullable=not bool(row[3]) and not bool(row[5]),
-                    default=row[4],
-                    primary_key=bool(row[5]),
+            foreign_keys = tuple(
+                sorted(
+                    (
+                        ForeignKeyDefinition(
+                            columns=tuple(fk["constrained_columns"]),
+                            target_table=fk["referred_table"],
+                            target_columns=tuple(fk["referred_columns"]),
+                            on_delete=(fk.get("options") or {}).get("ondelete"),
+                        )
+                        for fk in inspector.get_foreign_keys(table_name)
+                    ),
+                    key=lambda fk: (fk.columns, fk.target_table),
                 )
-                for row in column_rows
-                if row[6] == 0
             )
-            definitions.append(TableDefinition(table_name, columns, foreign_keys))
+            definitions.append(TableDefinition(table_name, tuple(columns), foreign_keys))
+    finally:
+        engine.dispose()
 
-    schema_source = "\n".join(f"{name}\n{sql or ''}" for name, sql in application_rows)
-    fingerprint = hashlib.sha256(schema_source.encode("utf-8")).hexdigest()[:16]
+    fingerprint = hashlib.sha256(repr(definitions).encode("utf-8")).hexdigest()[:16]
     return tuple(definitions), fingerprint
 
 
 def python_and_sqlalchemy_types(column: Column) -> tuple[str, str]:
-    declared_type = column.declared_type.upper()
-    if declared_type.startswith("INTEGER") and column.name.startswith("is_"):
-        return "bool", "Boolean"
-    if "INT" in declared_type:
-        return "int", "Integer"
-    if any(token in declared_type for token in ("NUMERIC", "DECIMAL")):
-        return "Decimal", "Numeric"
-    if any(token in declared_type for token in ("REAL", "FLOAT", "DOUBLE")):
-        return "float", "Float"
-    if "BLOB" in declared_type:
-        return "bytes", "LargeBinary"
-    return "str", "Text"
+    return column.python_type, column.sqlalchemy_type
 
 
 def column_annotation(column: Column, *, force_optional: bool = False) -> str:
@@ -136,16 +193,14 @@ def column_annotation(column: Column, *, force_optional: bool = False) -> str:
 
 
 def render_model_column(table: TableDefinition, column: Column) -> str:
-    python_type, sqlalchemy_type = python_and_sqlalchemy_types(column)
-    annotation = f"{python_type} | None" if column.nullable else python_type
-    # SQLite keeps NUMERIC as a float: read it back in cents, not with ten decimal places.
-    arguments = ["Numeric(scale=2)" if sqlalchemy_type == "Numeric" else sqlalchemy_type]
-    foreign_key = table.foreign_keys.get(column.name)
+    annotation = f"{column.python_type} | None" if column.nullable else column.python_type
+    arguments = [column.sqlalchemy_type]
+    foreign_key = table.single_foreign_key(column.name)
     if foreign_key:
         options = ""
         if foreign_key.on_delete:
             options = f", ondelete={foreign_key.on_delete!r}"
-        target = f"{foreign_key.target_table}.{foreign_key.target_column}"
+        target = f"{foreign_key.target_table}.{foreign_key.target_columns[0]}"
         arguments.append(f"ForeignKey({target!r}{options})")
 
     options = [f"primary_key={column.primary_key!r}", f"nullable={column.nullable!r}"]
@@ -155,15 +210,31 @@ def render_model_column(table: TableDefinition, column: Column) -> str:
     return f"    {column.name}: Mapped[{annotation}] = mapped_column({call_arguments})"
 
 
+def render_table_args(table: TableDefinition) -> list[str]:
+    composite = table.composite_foreign_keys
+    if not composite:
+        return []
+    lines = ["    __table_args__ = ("]
+    for foreign_key in composite:
+        targets = [f"{foreign_key.target_table}.{name}" for name in foreign_key.target_columns]
+        options = f", ondelete={foreign_key.on_delete!r}" if foreign_key.on_delete else ""
+        lines.append(
+            f"        ForeignKeyConstraint({list(foreign_key.columns)!r}, {targets!r}{options}),"
+        )
+    lines.extend(["    )", ""])
+    return lines
+
+
 def render_models(tables: tuple[TableDefinition, ...], fingerprint: str) -> str:
-    imports = {
-        sqlalchemy_type
-        for table in tables
-        for column in table.columns
-        for _, sqlalchemy_type in [python_and_sqlalchemy_types(column)]
+    used_types = {
+        column.sqlalchemy_type.split("(")[0] for table in tables for column in table.columns
     }
-    if any(table.foreign_keys for table in tables):
+    custom_types = sorted(used_types & CUSTOM_TYPES)
+    imports = used_types - CUSTOM_TYPES
+    if any(table.single_foreign_key(c.name) for table in tables for c in table.columns):
         imports.add("ForeignKey")
+    if any(table.composite_foreign_keys for table in tables):
+        imports.add("ForeignKeyConstraint")
     if any(column.default is not None for table in tables for column in table.columns):
         imports.add("text")
     sqlalchemy_imports = ", ".join(sorted(imports))
@@ -187,6 +258,8 @@ def render_models(tables: tuple[TableDefinition, ...], fingerprint: str) -> str:
             f"from sqlalchemy import {sqlalchemy_imports}",
             "from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column",
             "",
+            f"from arsis.core.db_types import {', '.join(custom_types)}",
+            "",
             f'SCHEMA_FINGERPRINT = "{fingerprint}"',
             "",
             "",
@@ -200,13 +273,17 @@ def render_models(tables: tuple[TableDefinition, ...], fingerprint: str) -> str:
         model_name = class_name(table.name)
         exported_names.append(model_name)
         lines.extend(["", "", f"class {model_name}(Base):", f'    __tablename__ = "{table.name}"', ""])
+        lines.extend(render_table_args(table))
         lines.extend(render_model_column(table, column) for column in table.columns)
 
     lines.extend(["", "", f"__all__ = {exported_names!r}"])
     return "\n".join(lines) + "\n"
 
 
+CUSTOM_TYPES: Final = {"IsoDate", "IsoTime", "JsonText", "LocalTimestamp", "UtcTimestamp"}
+
 SERVER_MANAGED_FIELDS: Final = {
+    TENANT_COLUMN,
     "created_at",
     "created_by",
     "updated_at",
@@ -295,7 +372,7 @@ def render_dtos(tables: tuple[TableDefinition, ...], fingerprint: str) -> str:
 
 
 def render_init() -> str:
-    return '''"""Database code generated from the migrated SQLite schema."""
+    return '''"""Database code generated from the migrated PostgreSQL schema."""
 
 from .models import SCHEMA_FINGERPRINT, Base
 
@@ -330,7 +407,9 @@ def synchronize(output_directory: Path, contents: dict[str, str], *, check: bool
 
 def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--database", type=Path, default=DEFAULT_DATABASE)
+    parser.add_argument(
+        "--url", help="URL PostgreSQL (predefinito: MIGRATION_DATABASE_URL del profilo)."
+    )
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument(
         "--check",
@@ -342,11 +421,10 @@ def parse_arguments() -> argparse.Namespace:
 
 def main() -> int:
     arguments = parse_arguments()
-    database_path = arguments.database.resolve()
     output_directory = arguments.output.resolve()
-    tables, fingerprint = read_schema(database_path)
+    tables, fingerprint = read_schema(database_url(arguments.url))
     if not tables:
-        raise RuntimeError(f"Nessuna tabella applicativa trovata in {database_path}.")
+        raise RuntimeError("Nessuna tabella applicativa trovata nel database.")
     contents = {
         "__init__.py": render_init(),
         "models.py": render_models(tables, fingerprint),

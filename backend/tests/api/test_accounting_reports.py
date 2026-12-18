@@ -5,7 +5,6 @@ from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from arsis.accounting.reports import (
@@ -23,19 +22,13 @@ from arsis.generated.models import (
     AccountingMovement,
     AccountingOpeningBalance,
     AppSetting,
-    Base,
 )
 from arsis.main import create_app
 
 
 @pytest.fixture
-def factory(tmp_path) -> Iterator[sessionmaker[Session]]:
-    engine = create_engine(
-        f"sqlite:///{(tmp_path / 'reports.db').as_posix()}",
-        connect_args={"check_same_thread": False},
-    )
-    Base.metadata.create_all(engine)
-    sessions = sessionmaker(bind=engine, expire_on_commit=False)
+def factory(database: sessionmaker[Session]) -> Iterator[sessionmaker[Session]]:
+    sessions = database
     with sessions() as session:
         bootstrap_first_responsible(
             session,
@@ -43,10 +36,9 @@ def factory(tmp_path) -> Iterator[sessionmaker[Session]]:
             display_name="Responsabile",
             password="correct horse battery staple",
         )
-        session.add(AppSetting(key="organization.name", value='"Banda Città di Prova"'))
+        session.merge(AppSetting(key="organization.name", value='"Banda Città di Prova"'))
         session.commit()
     yield sessions
-    engine.dispose()
 
 
 @pytest.fixture

@@ -1,17 +1,17 @@
 # Piano — Database multi-tenant su Neon PostgreSQL
 
-Stato: in corso — passi 1 e 2 completati (vedi [Ordine di lavoro](#ordine-di-lavoro)),
-il backend usa ancora SQLite. Dettaglia le fasi 1 e 2 di
-[Piano web SaaS](PIANO_WEB_SAAS.md) per la parte database.
+Stato: in corso — passi 1–4 completati (vedi [Ordine di lavoro](#ordine-di-lavoro)):
+il backend gira solo su PostgreSQL, SQLite è stato rimosso. Prossimo: passo 5.
+Dettaglia le fasi 1 e 2 di [Piano web SaaS](PIANO_WEB_SAAS.md) per la parte database.
 
 ## Contesto
 
 - Progetto Neon `young-mouse-73031124`, PostgreSQL 18, due branch:
-  `production` (default, vuoto) e `dev` (figlio di `production`, vuoto).
-  Si lavora su `dev`; `production` non si tocca finché lo schema non è stabile.
-- Oggi lo schema vive in 21 changeset SQLite (`database/changelog/changes/`),
-  36 tabelle, ID `INTEGER`, timestamp e date come testo, booleani `0/1`,
-  `COLLATE NOCASE`, cataloghi e impostazioni seminati dentro le migrazioni.
+  `production` (default) e `dev` (figlio di `production`), usati rispettivamente da
+  produzione e staging.
+- Lo schema di partenza erano 21 changeset SQLite (36 tabelle, ID `INTEGER`,
+  timestamp e date come testo, booleani `0/1`, `COLLATE NOCASE`, cataloghi e
+  impostazioni seminati dentro le migrazioni), ora rimossi dal repository.
 - Non si migrano dati SQLite: si parte da database vuoti più dati dimostrativi.
 
 ## Decisioni
@@ -27,11 +27,11 @@ il backend usa ancora SQLite. Dettaglia le fasi 1 e 2 di
 | Driver | `psycopg` 3 sincrono, SQLAlchemy 2.0 invariato |
 | Connessioni | App: endpoint **pooled** (PgBouncer, transaction mode). Liquibase: endpoint **diretto** |
 | Ruoli DB | `arsis_owner` possiede lo schema ed esegue Liquibase; `arsis_app` solo DML, senza `BYPASSRLS` |
-| Migrazioni | Nuovo changelog Liquibase PostgreSQL con baseline consolidata; changelog SQLite congelato |
+| Migrazioni | Nuovo changelog Liquibase PostgreSQL con baseline consolidata; changelog SQLite rimosso |
 | Seed | Cataloghi predefiniti fuori dalle migrazioni, creati dal provisioning di ogni associazione |
-| Orari | Tutti gli istanti in **UTC** (`timestamptz`); il browser converte nel proprio fuso |
+| Orari | Tutti gli istanti in `timestamptz`; per ora l'API scambia gli orari di attività e lezioni come ora locale di `APP_TIMEZONE` (vedi passo 4) |
 | Ruoli utente | `admin` e `operator` per associazione; struttura pronta per permessi per area |
-| Ambienti | PostgreSQL **locale** per sviluppo e test; branch Neon `dev` come ambiente condiviso |
+| Ambienti | PostgreSQL **locale** per sviluppo e test; branch Neon `dev` per lo staging, `production` per la produzione |
 
 ## 1. Classificazione delle tabelle
 
@@ -74,7 +74,7 @@ Le colonne `created_by/updated_by/archived_by` restano FK semplici verso
 
 ## 2. Regole di conversione dello schema
 
-| SQLite oggi | PostgreSQL |
+| SQLite (prima) | PostgreSQL |
 |---|---|
 | `INTEGER PRIMARY KEY` | `bigint GENERATED ALWAYS AS IDENTITY` + `UNIQUE (association_id, id)` |
 | FK `x_id → t(id)` | `FOREIGN KEY (association_id, x_id) REFERENCES t (association_id, id)` |
@@ -177,7 +177,7 @@ controlla che il ruolo esista ed sia attivo, mentre la data la verifica il servi
    reflection SQLAlchemy da PostgreSQL invece di `sqlite_master`, gestendo FK
    composte, `timestamptz`, `date`, `jsonb`, `numeric`; generare il mixin
    `TenantScoped` per le tabelle con `association_id`. `--check` resta usabile in CI.
-6. **Rimozioni** collegate (vedi piano SaaS): backup SQLite, migratore integrato,
+6. ✅ **Rimozioni** collegate (vedi piano SaaS): backup SQLite, migratore integrato,
    `.arsis-save`, modalità manutenzione locale.
 
 ## 5. Liquibase
@@ -187,26 +187,30 @@ controlla che il ruolo esista ed sia attivo, mentre la data la verifica il servi
 - `0001-baseline.sql`: schema completo equivalente allo stato attuale (0001–0021)
   già multi-tenant; `0002-roles-and-rls.sql`: ruoli, `GRANT`, policy RLS;
   i changeset successivi solo additivi.
-- Driver JDBC PostgreSQL al posto di `sqlite-jdbc`; `liquibase.properties.example`
+- Driver JDBC PostgreSQL al posto di `sqlite-jdbc`; `liquibase-pg.properties.example`
   con URL diretto `jdbc:postgresql://…/arsis?sslmode=require` e utente `arsis_owner`.
-- Il changelog SQLite resta nel repository, congelato, finché il codice SQLite non
-  viene rimosso.
-- `database/tests/verify_schema.py` riscritto per PostgreSQL: ogni tabella tenant ha
-  `association_id NOT NULL`, RLS abilitata e forzata, policy presente,
-  `UNIQUE (association_id, id)`, e nessuna FK verso una tabella tenant è a colonna
-  singola.
+- Il changelog SQLite è stato rimosso insieme al codice SQLite (passo 4).
+- Verifica dello schema per PostgreSQL (il vecchio `verify_schema.py` SQLite è
+  stato rimosso): ogni tabella tenant ha `association_id NOT NULL`, RLS abilitata e
+  forzata, policy presente, `UNIQUE (association_id, id)`, e nessuna FK verso una
+  tabella tenant è a colonna singola.
 
 ## 6. Provisioning e dati dimostrativi
 
-- Servizio `associations.provision(name, slug, admin_email)`, in una transazione:
-  crea l'associazione, il primo membership `admin` e i cataloghi predefiniti oggi
-  inseriti dalle migrazioni (`app_settings`, `sections`, `instruments`,
-  `accounting_categories`, `role_types`, `activity_roles`, `activity_types`,
-  `milestones`). I valori predefiniti vivono in un modulo Python versionato.
-- Comando CLI per il super-admin (niente endpoint pubblico di bootstrap).
-- Il seed di sviluppo (`dev/seed.py`) crea **due** associazioni con dati
-  intenzionalmente sovrapposti (stessi nomi, codici, numeri progressivi) per
-  rendere visibili le perdite tra tenant.
+- ✅ `arsis-provision [--slug] [--name]` (`arsis.associations.provisioning`),
+  idempotente, come `arsis_platform`: crea l'associazione e i cataloghi predefiniti
+  che prima inserivano le migrazioni SQLite (`app_settings`, `role_types`,
+  `activity_types`, `sections`, `instruments`, `activity_roles`,
+  `accounting_categories`). I valori vivono in `arsis/associations/defaults.py`.
+  Gira a ogni deploy dopo Liquibase (`scripts/release.sh`).
+- ✅ Il primo membership `admin` lo crea il flusso di setup del primo utente
+  (`/api/v1/auth/setup` o `arsis-bootstrap-admin`), che fallisce con
+  `ASSOCIATION_NOT_PROVISIONED` se l'associazione non esiste.
+- Da fare: provisioning di altre associazioni da parte del super-admin (niente
+  endpoint pubblico di bootstrap).
+- Il seed di sviluppo, da riscrivere (il vecchio `arsis.dev.seed` SQLite è stato
+  rimosso), crea **due** associazioni con dati intenzionalmente sovrapposti (stessi
+  nomi, codici, numeri progressivi) per rendere visibili le perdite tra tenant.
 
 ## 7. Ambienti e flusso di lavoro
 
@@ -214,18 +218,21 @@ controlla che il ruolo esista ed sia attivo, mentre la data la verifica il servi
   Database `arsis` e `arsis_test`, stessi tre ruoli di Neon, così grant e RLS si
   comportano come in remoto. Connessione in `.env` (`DATABASE_URL`,
   `DATABASE_URL_UNPOOLED` uguali in locale, nessun pooler).
-- **Neon `dev`**: ambiente condiviso/di prova, stesso database e stessi ruoli,
-  schema applicato solo tramite Liquibase (mai DDL manuale dalla console o dall'MCP).
-  È l'unico posto dove si verifica il comportamento con il pooler PgBouncer.
-- La CI può usare un servizio PostgreSQL nel runner oppure branch Neon effimeri
-  (`neon.ts` imposta già `ttl: 7d` sui nuovi branch).
-- `production` resta vuoto finché lo schema non è stabile; da lì si potrà ricavare
-  un branch `staging`.
+- **Neon `dev`**: database dello staging (Railway `arsis-staging`, branch git `dev`),
+  stesso database e stessi ruoli, schema applicato solo tramite Liquibase (mai DDL
+  manuale dalla console o dall'MCP). È il primo posto dove si verifica il
+  comportamento con il pooler PgBouncer.
+- **Neon `production`**: database della produzione (branch git `master`), stessi
+  ruoli e stesso changelog.
+- In entrambi il changelog lo applica il rilascio Railway (`scripts/release.sh`).
+- La CI usa un servizio `postgres:18` nel runner; branch Neon effimeri restano
+  possibili (`neon.ts` imposta già `ttl: 7d` sui nuovi branch).
 
 ## 8. Test
 
-- Fixture pytest sul database locale `arsis_test`, con
-  Liquibase applicato da zero una volta per sessione e transazioni annullate per test.
+- ✅ Fixture pytest `database` sul database locale `arsis_test` (changelog applicato
+  prima dei test): svuota le tabelle e crea l'associazione senza cataloghi
+  predefiniti; le sessioni usano `arsis_app`, quindi RLS è attiva.
 - Suite di isolamento con due tenant:
   - letture, ricerche, report e PDF del tenant A non contengono righe di B;
   - update/archiviazione di un ID di B dal contesto A → `404`;
@@ -242,11 +249,26 @@ controlla che il ruolo esista ed sia attivo, mentre la data la verifica il servi
 2. ✅ **Baseline PG** — `changelog-pg` 0001–0003 applicato con `scripts/liquibase_pg.py`
    ovunque (vedi tabella sotto). Smoke test di isolamento superato in locale.
    Resta da fare: `verify_schema` per PostgreSQL (rimandato al passo 7).
-3. ⏭ **Generatore** da PostgreSQL; modelli e DTO rigenerati. ← prossimo passo
-4. **Engine, contesto tenant, scope ORM**; app avviata con un'associazione fissa da
-   configurazione, in modo da far girare API e test esistenti su PostgreSQL.
-   Primo uso reale del pooler Neon.
-5. **Provisioning, seed a due tenant, contatori per tenant.**
+3. ✅ **Generatore** da PostgreSQL (18 dicembre 2026) —
+   `scripts/generate_backend_schema.py` usa la reflection SQLAlchemy
+   (`MIGRATION_DATABASE_URL` o `--url`), `--check` in CI. Date, orari e JSON restano
+   stringhe nei modelli tramite `core/db_types.py` (`UtcTimestamp`, `LocalTimestamp`,
+   `IsoDate`, `IsoTime`, `JsonText`); `association_id` escluso dalla chiave primaria
+   ORM e dai DTO di creazione e aggiornamento (default del database).
+4. ✅ **Engine e contesto tenant** (18 dicembre 2026) — engine `psycopg` con pool
+   `DATABASE_POOL_SIZE` e senza prepared statement automatici; `core/tenant.py`
+   imposta `set_config('arsis.association_id', …, true)` all'inizio di ogni
+   transazione; ogni richiesta lavora nell'associazione `ASSOCIATION_SLUG` (slug
+   sconosciuto: fail closed). API e test girano su PostgreSQL; rimossi SQLite,
+   migratore integrato, backup, `.arsis-save`, modalità manutenzione, aggiornamenti,
+   runtime locale e installer. Provisioning anticipato (vedi §6) e deploy
+   Railway/Vercel con `scripts/release.sh`.
+   Differenze rispetto al piano: lo scope ORM esplicito (`with_loader_criteria`,
+   `before_flush`) non è ancora introdotto, l'isolamento si basa su RLS e sul default
+   di `association_id`; gli orari di attività e lezioni restano in ora locale
+   nell'API (`APP_TIMEZONE`, predefinito `Europe/Rome`, es. `2026-05-10T20:45`)
+   invece che in UTC convertito dal browser.
+5. ⏭ **Seed a due tenant, contatori per tenant.** ← prossimo passo
 6. **Identità**: membership, scelta e cambio associazione, `association_id` nel token
    e nella sessione di refresh, super-admin.
 7. **Suite di isolamento** (pytest, a partire dallo smoke test), `verify_schema` PG e CI.
@@ -254,27 +276,28 @@ controlla che il ruolo esista ed sia attivo, mentre la data la verifica il servi
 Ogni passo lascia `dev` utilizzabile; RLS è attiva fin dal passo 2, così le query
 senza scope emergono subito nei test invece che in produzione.
 
-### Stato degli ambienti (16 dicembre 2026)
+### Stato degli ambienti (18 dicembre 2026)
 
 | Ambiente | Database | Ruoli | Changelog | Note |
 |---|---|---|---|---|
-| PostgreSQL locale 18.6 | `arsis`, `arsis_test` | `arsis_owner/app/platform` | 0001–0003 | profilo `.env.local` |
-| Neon `dev` (`br-withered-morning-bhr5dx8g`) | `arsis` | `arsis_owner/app/platform`, creati via SQL (nessuna appartenenza a `neon_superuser`) | 0001–0003 | profilo `.env.neon-dev`; online, senza dati |
-| Neon `production` | — | — | — | vuoto, non toccare finché lo schema non è stabile |
+| PostgreSQL locale 18 (Docker) | `arsis`, `arsis_test` | `arsis_owner/app/platform` | 0001–0003 | profilo `.env.local`; sviluppo e test |
+| Neon `dev` (`br-withered-morning-bhr5dx8g`) | `arsis` | `arsis_owner/app/platform`, creati via SQL (nessuna appartenenza a `neon_superuser`) | 0001–0003 | staging (Railway `arsis-staging`, branch git `dev`); profilo `.env.neon-dev` |
+| Neon `production` | `arsis` | `arsis_owner/app/platform` | 0001–0003 | produzione (branch git `master`) |
 
 Note operative emerse:
 
 - Liquibase 5 richiede Java 17+: impostare `ARSIS_JAVA_HOME` (il `JAVA_HOME` di
   sistema può puntare a Java 8). Il driver JDBC PostgreSQL si installa con
-  `database\.lpm\lpm.exe install`.
-- `.env` è riscritto da `neon checkout`: verificare `NEON_BRANCH=dev` prima di lanciare
+  `database\.lpm\lpm.exe install`; l'immagine Docker include già Liquibase 5.0.3,
+  Java e il driver 42.7.13.
+- `.env` è riscritto da `neon checkout`: verificare `NEON_BRANCH` prima di lanciare
   il bootstrap su Neon, che usa `DATABASE_URL_UNPOOLED` di `.env` come admin.
 - Su Neon l'admin non è superuser: il bootstrap gli concede `SET` (senza `INHERIT`) su
   `arsis_owner` per assegnare la proprietà del database.
 
 ## Decisioni prese (16 dicembre 2026)
 
-- Orari in UTC nel database; conversione nel browser.
+- Orari in UTC nel database; conversione nel browser (per ora rinviata: vedi passo 4).
 - ID `bigint` sequenziali: il volume previsto non giustifica gli UUID.
 - Ruoli `admin|operator`, con permessi per area aggiungibili in seguito.
 - PostgreSQL locale per sviluppo e test.

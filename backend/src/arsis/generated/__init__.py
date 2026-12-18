@@ -1,4 +1,4 @@
-"""Database code generated from the migrated SQLite schema."""
+"""Database code generated from the migrated PostgreSQL schema."""
 
 from .models import SCHEMA_FINGERPRINT, Base
 

@@ -13,6 +13,24 @@ jobs:
   backend:
     name: Backend e schema
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # Throwaway credentials of the CI database only.
+      PG_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      ARSIS_OWNER_PASSWORD: ci-owner
+      ARSIS_APP_PASSWORD: ci-app
+      ARSIS_PLATFORM_PASSWORD: ci-platform
+      MIGRATION_DATABASE_URL: postgresql://arsis_owner:ci-owner@localhost:5432/arsis
+      TEST_DATABASE_URL: postgresql://arsis_app:ci-app@localhost:5432/arsis_test
+      TEST_MIGRATION_DATABASE_URL: postgresql://arsis_owner:ci-owner@localhost:5432/arsis_test
     steps:
       - uses: actions/checkout@v5
 
@@ -33,20 +51,23 @@ jobs:
         working-directory: backend
         run: mypy src
 
+      - name: Ruoli e database
+        run: python scripts/pg_bootstrap.py
+
+      # Same image as the deploy release step: Liquibase 5 with the JDBC driver.
+      - name: Changelog PostgreSQL
+        run: |
+          docker build -t arsis-api .
+          for url in "$MIGRATION_DATABASE_URL" "$TEST_MIGRATION_DATABASE_URL"; do
+            docker run --rm --network host -e MIGRATION_DATABASE_URL="$url"               arsis-api python scripts/liquibase_pg.py update
+          done
+
       - name: Test
         working-directory: backend
         run: pytest -q
 
-      # Same migrator the installed app runs: a fresh database must match the
-      # generated models and the expected tables and changesets.
-      - name: Database da changelog
-        run: arsis-migrate --database data/arsis.db
-
       - name: Modelli generati allineati
         run: python scripts/generate_backend_schema.py --check
-
-      - name: Schema atteso
-        run: python database/tests/verify_schema.py data/arsis.db
 
   frontend:
     name: Frontend

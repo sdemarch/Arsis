@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
-# Start Arsis either in development mode or through the packaged-style local runtime.
+# Start the Arsis backend and frontend for development, on PostgreSQL (see
+# docs/operations/sviluppo.md: the database must be migrated and provisioned).
 
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BACKEND_PORT="${BACKEND_PORT:-8000}"
 FRONTEND_PORT="${FRONTEND_PORT:-4200}"
-ARSIS_MODE="${ARSIS_MODE:-development}"
-LOCAL_RUNTIME_PORT="${LOCAL_RUNTIME_PORT:-8765}"
 PROXY_FILE=""
 
 if command -v py >/dev/null 2>&1; then
@@ -39,39 +38,16 @@ if ! (
   exit 1
 fi
 
-if [[ ! -f "$ROOT_DIR/data/arsis.db" ]]; then
-  echo "Database assente. Inizializzarlo prima con: ./scripts/init-db.ps1" >&2
-  exit 1
-fi
-
 port_is_in_use() {
   "${PYTHON[@]}" -c 'import socket,sys; sock=socket.socket(); sock.settimeout(.5); raise SystemExit(0 if sock.connect_ex(("127.0.0.1", int(sys.argv[1]))) == 0 else 1)' "$1"
 }
 
-if [[ "$ARSIS_MODE" == "development" ]]; then
-  if port_is_in_use "$BACKEND_PORT"; then
-    echo "La porta backend $BACKEND_PORT è già in uso. Impostare BACKEND_PORT a una porta libera." >&2
-    exit 1
-  fi
-  if port_is_in_use "$FRONTEND_PORT"; then
-    echo "La porta frontend $FRONTEND_PORT è già in uso. Impostare FRONTEND_PORT a una porta libera." >&2
-    exit 1
-  fi
+if port_is_in_use "$BACKEND_PORT"; then
+  echo "La porta backend $BACKEND_PORT è già in uso. Impostare BACKEND_PORT a una porta libera." >&2
+  exit 1
 fi
-
-if [[ "$ARSIS_MODE" == "runtime" ]]; then
-  echo "Compilazione frontend per il runtime locale"
-  (
-    cd "$ROOT_DIR/frontend"
-    npm run build
-  )
-  echo "Avvio runtime locale: http://127.0.0.1:${LOCAL_RUNTIME_PORT}"
-  cd "$ROOT_DIR/backend"
-  exec "${PYTHON[@]}" -c "from arsis.local_runtime import main; main()" --port "$LOCAL_RUNTIME_PORT"
-fi
-
-if [[ "$ARSIS_MODE" != "development" ]]; then
-  echo "Modalita non supportata: $ARSIS_MODE (usare development o runtime)" >&2
+if port_is_in_use "$FRONTEND_PORT"; then
+  echo "La porta frontend $FRONTEND_PORT è già in uso. Impostare FRONTEND_PORT a una porta libera." >&2
   exit 1
 fi
 

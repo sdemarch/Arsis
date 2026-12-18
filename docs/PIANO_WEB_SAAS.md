@@ -1,9 +1,12 @@
 # Piano — Arsis web multi-tenant
 
-Stato: pianificato, non implementato. Questo documento descrive la direzione futura;
-[Stato](STATO.md) e [Architettura](ARCHITETTURA.md) descrivono l'app attuale.
-La parte database delle fasi 1 e 2 è dettagliata, con il suo avanzamento, in
-[Piano database multi-tenant](PIANO_DB_MULTITENANT.md).
+Stato: in corso (18 dicembre 2026). Fase 1 completata: il backend gira solo su
+PostgreSQL; deploy Railway/Vercel con migrazioni nella fase di rilascio attivo;
+runtime locale, installer, autoaggiornamento e `.arsis-save` rimossi. Restano
+identità multi-associazione (fase 2), sicurezza di rete e test in browser (fase 3) e
+la verifica dei backup (fase 5). [Stato](STATO.md) e [Architettura](ARCHITETTURA.md)
+descrivono l'app attuale. La parte database delle fasi 1 e 2 è dettagliata, con il
+suo avanzamento, in [Piano database multi-tenant](PIANO_DB_MULTITENANT.md).
 
 ## Obiettivo e decisioni
 
@@ -14,9 +17,9 @@ la migrazione dei database SQLite esistenti.
 
 - PostgreSQL è il database di riferimento; SQLite può essere usato per test mirati,
   ma non costituisce una modalità di esercizio da mantenere.
-- Non sono previste distribuzione on-premise, installer o release dell'eseguibile.
-  Si rimuoveranno runtime e funzionalità di aggiornamento locale quando non servono più.
-- Export/import `.arsis-save` e relativi controlli UI e API saranno rimossi.
+- Non sono previste distribuzione on-premise, installer o release dell'eseguibile:
+  runtime e funzionalità di aggiornamento locale sono stati rimossi.
+- Export/import `.arsis-save` e relativi controlli UI e API sono stati rimossi.
   Backup e ripristino PostgreSQL restano responsabilità operative.
 - Un utente può appartenere a più associazioni e cambiare contesto; sono previsti
   amministratori delle associazioni e super-admin globali distinti.
@@ -26,6 +29,8 @@ la migrazione dei database SQLite esistenti.
   condizioni dei piani gratuiti vanno verificate prima di ogni attivazione.
 
 ## 1. PostgreSQL e fondamenta
+
+✅ Completata il 18 dicembre 2026 (passi 1–4 del piano database).
 
 - Configurare il backend con `DATABASE_URL`, driver PostgreSQL e pool con parametri
   adatti al servizio; verificare TLS e compatibilità tra pooler Neon e connessioni.
@@ -37,8 +42,8 @@ la migrazione dei database SQLite esistenti.
   partendo dall'attuale schema funzionale; non modificare i changeset storici
   già applicati né presumere che il loro SQL SQLite sia portabile.
 - Decidere e implementare una fonte affidabile per i modelli SQLAlchemy e DTO:
-  l'attuale generatore legge `sqlite_master` e non rappresenta automaticamente
-  chiavi composte. Verificare che vincoli, indici, valori, seed e tipi siano equivalenti.
+  il generatore ora legge lo schema PostgreSQL con la reflection SQLAlchemy.
+  Verificare che vincoli, indici, valori, seed e tipi siano equivalenti.
 - Validare su PostgreSQL il comportamento delle query, date, importi, univocità,
   concorrenza e transazioni; i test SQLite non sostituiscono quelli PostgreSQL.
 
@@ -113,6 +118,8 @@ in staging; un errore di migrazione impedisce il rilascio del backend dipendente
 
 ## 5. Backup, ripristino e dismissioni
 
+Dismissioni completate (18 dicembre 2026); resta la parte di backup e ripristino.
+
 - Usare il recupero a un punto nel tempo offerto da Neon per incidenti recenti,
   verificando finestra e condizioni effettive del piano scelto. Prima di dati reali,
   definire frequenza, conservazione, destinazione protetta e responsabilità di backup
@@ -124,7 +131,7 @@ in staging; un errore di migrazione impedisce il rilascio del backend dipendente
 - Prima dell'uso reale definire obiettivi di perdita dati e tempi di ripristino,
   monitoraggio dei backup, limiti di spesa e alert; i tier di prova non garantiscono
   disponibilità o conservazione adeguate alla produzione.
-- Rimuovere codice, API, UI, test, script, packaging e documentazione relativi a
+- ✅ Rimuovere codice, API, UI, test, script, packaging e documentazione relativi a
   `.arsis-save`, runtime locale, autoaggiornamento e installer, dopo averne controllato
   le dipendenze. Aggiornare README, architettura, stato e istruzioni operative quando
   il comportamento sarà effettivamente cambiato.

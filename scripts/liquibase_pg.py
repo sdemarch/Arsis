@@ -1,8 +1,9 @@
 """Run Liquibase on PostgreSQL with the selected environment profile.
 
-Reads MIGRATION_DATABASE_URL (or another variable with --url-var) from the profile
-(ARSIS_ENV_FILE, default .env.local) and passes it to Liquibase as JDBC URL,
-username and password, so no credentials end up in files or command history.
+Reads MIGRATION_DATABASE_URL (or another variable with --url-var) from the
+environment, or else from the profile (ARSIS_ENV_FILE, default .env.local), and
+passes it to Liquibase as JDBC URL, username and password, so no credentials end
+up in files or command history.
 
 Requires Java 17+: set ARSIS_JAVA_HOME (or JAVA_HOME) to a suitable JDK.
 
@@ -58,9 +59,12 @@ def main() -> None:
     args = parser.parse_args()
 
     profile = ROOT / os.environ.get("ARSIS_ENV_FILE", ".env.local")
-    if not profile.is_file():
-        sys.exit(f"Profile not found: {profile}")
-    url = os.environ.get(args.url_var) or read_env(profile).get(args.url_var)
+    # A real environment variable wins (containers, CI); otherwise read the profile.
+    url = os.environ.get(args.url_var)
+    if not url:
+        if not profile.is_file():
+            sys.exit(f"{args.url_var} not set and profile not found: {profile}")
+        url = read_env(profile).get(args.url_var)
     if not url:
         sys.exit(f"{args.url_var} not set in {profile.name}")
     jdbc, user, password = to_jdbc(url)
@@ -80,7 +84,7 @@ def main() -> None:
     env["LIQUIBASE_COMMAND_USERNAME"] = user
     env["LIQUIBASE_COMMAND_PASSWORD"] = password
 
-    print(f"profile {profile.name} | {args.url_var} | {jdbc} as {user}", flush=True)
+    print(f"{args.url_var} | {jdbc} as {user}", flush=True)
     result = subprocess.run(
         [
             liquibase,

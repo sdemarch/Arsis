@@ -6,24 +6,18 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from openpyxl import Workbook, load_workbook
-from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from arsis.auth.service import bootstrap_first_responsible
 from arsis.core.database import get_database_session
-from arsis.generated.models import AppSetting, Base
+from arsis.generated.models import AppSetting
 from arsis.main import create_app
 from tests.support import seed_activity_catalogue
 
 
 @pytest.fixture
-def people_app(tmp_path) -> Iterator[FastAPI]:
-    engine = create_engine(
-        f"sqlite:///{(tmp_path / 'people.db').as_posix()}",
-        connect_args={"check_same_thread": False},
-    )
-    Base.metadata.create_all(engine)
-    factory = sessionmaker(bind=engine, expire_on_commit=False)
+def people_app(database: sessionmaker[Session]) -> Iterator[FastAPI]:
+    factory = database
     with factory() as session:
         bootstrap_first_responsible(
             session,
@@ -31,13 +25,12 @@ def people_app(tmp_path) -> Iterator[FastAPI]:
             display_name="Responsabile",
             password="correct horse battery staple",
         )
-        session.add_all(
-            [
-                AppSetting(key="organization.name", value='"Filarmonica di test"'),
-                AppSetting(key="archive.google_drive_url", value='""'),
-                AppSetting(key="ui.default_theme", value='"light"'),
-            ]
-        )
+        for setting in (
+            AppSetting(key="organization.name", value='"Filarmonica di test"'),
+            AppSetting(key="archive.google_drive_url", value='""'),
+            AppSetting(key="ui.default_theme", value='"light"'),
+        ):
+            session.merge(setting)
         seed_activity_catalogue(session)
         session.commit()
 
@@ -52,7 +45,6 @@ def people_app(tmp_path) -> Iterator[FastAPI]:
     application = create_app()
     application.dependency_overrides[get_database_session] = override_session
     yield application
-    engine.dispose()
 
 
 def _headers(client: TestClient) -> dict[str, str]:
@@ -495,6 +487,14 @@ def test_courses_crud_search_and_archiving(people_app: FastAPI) -> None:
             json={"role_type": "teacher", "start_date": "2026-01-01"},
         )
 
+        section = client.post(
+            "/api/v1/sections", headers=headers, json={"name": "Clarinetti"}
+        ).json()
+        instrument = client.post(
+            "/api/v1/instruments",
+            headers=headers,
+            json={"name": "Clarinetto", "section_id": section["id"]},
+        ).json()
         created = client.post(
             "/api/v1/courses",
             headers=headers,
@@ -502,10 +502,10 @@ def test_courses_crud_search_and_archiving(people_app: FastAPI) -> None:
                 "name": "Clarinetto base",
                 "mode": "individual",
                 "category": "instrument",
-                "instrument_id": 1,
+                "instrument_id": instrument["id"],
                 "teacher_person_id": teacher["id"],
                 "annual_fee": "450",
-                "color": "#0055AA",
+                "color": "#378ADD",
             },
         )
         assert created.status_code == 201
@@ -555,7 +555,7 @@ def test_enrollments_crud_and_active_student_rule(people_app: FastAPI) -> None:
                 "category": "ensemble",
                 "teacher_person_id": teacher["id"],
                 "annual_fee": "180.00",
-                "color": "#0055AA",
+                "color": "#378ADD",
             },
         ).json()
         student = client.post(
@@ -637,7 +637,7 @@ def test_lessons_crud_search_and_active_relations(people_app: FastAPI) -> None:
                 "category": "ensemble",
                 "teacher_person_id": teacher["id"],
                 "annual_fee": "200.00",
-                "color": "#0055AA",
+                "color": "#378ADD",
             },
         ).json()
 
@@ -718,7 +718,7 @@ def test_lesson_attendance_register_and_excel_import(people_app: FastAPI) -> Non
                 "category": "ensemble",
                 "teacher_person_id": teacher["id"],
                 "annual_fee": "150.00",
-                "color": "#0055AA",
+                "color": "#378ADD",
             },
         ).json()
         client.post(

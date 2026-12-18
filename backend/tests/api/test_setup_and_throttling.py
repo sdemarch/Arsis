@@ -3,7 +3,6 @@ from collections.abc import Iterator
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from arsis.auth.rate_limit import (
@@ -14,7 +13,6 @@ from arsis.auth.rate_limit import (
     TooManyLoginAttemptsError,
 )
 from arsis.core.database import get_database_session
-from arsis.generated.models import Base
 from arsis.main import create_app
 
 EMAIL = "responsabile@example.it"
@@ -22,14 +20,9 @@ PASSWORD = "correct horse battery staple"
 
 
 @pytest.fixture
-def empty_app(tmp_path) -> Iterator[FastAPI]:
+def empty_app(database: sessionmaker[Session]) -> Iterator[FastAPI]:
     """An installation that has never been configured: no users at all."""
-    engine = create_engine(
-        f"sqlite:///{(tmp_path / 'setup.db').as_posix()}",
-        connect_args={"check_same_thread": False},
-    )
-    Base.metadata.create_all(engine)
-    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    factory = database
 
     def override_session() -> Iterator[Session]:
         with factory() as session:
@@ -42,7 +35,6 @@ def empty_app(tmp_path) -> Iterator[FastAPI]:
     application = create_app()
     application.dependency_overrides[get_database_session] = override_session
     yield application
-    engine.dispose()
 
 
 def _setup(client: TestClient, **overrides: str):

@@ -610,7 +610,7 @@ Configurazioni minime:
 - rimborsi delle attività: importo per presenza per ciascuna tipologia attiva (una nuova tipologia parte da 0 €) e, nella stessa pagina, rimborso chilometrico (tipologie abilitate, € per km, % di maggiorazione per passeggero, numero massimo di passeggeri conteggiati);
 - luoghi delle attività: nome, indirizzo, km di andata e ritorno (interi), pedaggio autostradale di andata e ritorno, note. I luoghi non si cancellano: si archiviano e restano visibili sulle attività già collegate;
 - gestione degli utenti responsabili;
-- salvataggi: esportazione di tutti i dati in un file `.arsis-save` e ripristino da un salvataggio;
+- ~~salvataggi: esportazione di tutti i dati in un file `.arsis-save` e ripristino da un salvataggio~~ (dismessa: nella webapp backup e ripristino sono affidati a Neon);
 - eventuali valori predefiniti dell’applicazione.
 
 Gli strumenti o le sezioni già utilizzati non devono essere cancellati definitivamente, ma disattivati.
@@ -895,7 +895,7 @@ In assenza di foto, la persona è rappresentata da un avatar con iniziali. Il co
 
 - Le modifiche devono essere persistite in modo atomico.
 - Gli errori non devono lasciare record parziali o incoerenti.
-- Devono essere previsti salvataggi completi esportabili e una copia automatica dei dati prima di aggiornamenti e ripristini.
+- Devono essere previsti backup completi e un punto di ripristino prima di aggiornamenti dello schema (nella webapp: ripristino a un punto nel tempo di Neon).
 - Le relazioni storiche devono sopravvivere all’archiviazione dei record collegati.
 
 ## 17. Criteri di accettazione dell’MVP

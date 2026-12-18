@@ -2,19 +2,16 @@ from collections.abc import Iterator
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from arsis.accounting.service import AccountingService
 from arsis.core.errors import ConflictError
-from arsis.generated.models import Base, User
+from arsis.generated.models import User
 
 
 @pytest.fixture
-def session() -> Iterator[Session]:
-    engine = create_engine("sqlite:///:memory:")
-    Base.metadata.create_all(engine)
-    factory = sessionmaker(bind=engine, expire_on_commit=False)
+def session(database: sessionmaker[Session]) -> Iterator[Session]:
+    factory = database
     with factory() as database_session:
         database_session.add(
             User(
@@ -25,7 +22,6 @@ def session() -> Iterator[Session]:
         )
         database_session.commit()
         yield database_session
-    engine.dispose()
 
 
 def test_movement_must_follow_the_category_direction_and_balances_are_saved(

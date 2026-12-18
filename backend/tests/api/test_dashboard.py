@@ -3,24 +3,17 @@ from collections.abc import Iterator
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from arsis.auth.service import bootstrap_first_responsible
 from arsis.core.database import get_database_session
-from arsis.generated.models import Base
 from arsis.main import create_app
 from tests.support import seed_activity_catalogue
 
 
 @pytest.fixture
-def dashboard_app(tmp_path) -> Iterator[FastAPI]:
-    engine = create_engine(
-        f"sqlite:///{(tmp_path / 'dashboard.db').as_posix()}",
-        connect_args={"check_same_thread": False},
-    )
-    Base.metadata.create_all(engine)
-    factory = sessionmaker(bind=engine, expire_on_commit=False)
+def dashboard_app(database: sessionmaker[Session]) -> Iterator[FastAPI]:
+    factory = database
     with factory() as session:
         bootstrap_first_responsible(
             session,
@@ -42,7 +35,6 @@ def dashboard_app(tmp_path) -> Iterator[FastAPI]:
     application = create_app()
     application.dependency_overrides[get_database_session] = override_session
     yield application
-    engine.dispose()
 
 
 def _headers(client: TestClient) -> dict[str, str]:
@@ -181,7 +173,8 @@ def test_dashboard_summary_reflects_people_school_and_agenda(dashboard_app: Fast
                 "title": "Concerto d'autunno",
                 "type": "concert",
                 "status": "planned",
-                "starts_at": "2026-11-10T21:00:00+01:00",
+                # Scheduled instants come back as local wall-clock time.
+                "starts_at": "2026-11-10T21:00",
                 "location": "Teatro",
                 "participant_count": 0,
             }
