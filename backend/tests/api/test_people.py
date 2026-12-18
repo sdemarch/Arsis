@@ -6,11 +6,12 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from openpyxl import Workbook, load_workbook
+from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from arsis.auth.service import bootstrap_first_responsible
 from arsis.core.database import get_database_session
-from arsis.generated.models import AppSetting
+from arsis.generated.models import AppSetting, AssociationMembership
 from arsis.main import create_app
 from tests.support import seed_activity_catalogue
 
@@ -156,7 +157,9 @@ def test_activity_refund_rules_are_persisted(people_app: FastAPI) -> None:
         assert stale.json()["error"]["code"] == "STALE_VERSION"
 
 
-def test_responsible_users_are_managed_from_settings(people_app: FastAPI) -> None:
+def test_responsible_users_are_managed_from_settings(
+    people_app: FastAPI, database: sessionmaker[Session]
+) -> None:
     with TestClient(people_app) as client:
         headers = _headers(client)
         created = client.post(
@@ -171,6 +174,14 @@ def test_responsible_users_are_managed_from_settings(people_app: FastAPI) -> Non
         assert created.status_code == 201
         second_user = created.json()
         assert second_user["is_active"] is True
+        with database() as session:
+            membership = session.scalar(
+                select(AssociationMembership).where(
+                    AssociationMembership.user_id == second_user["id"]
+                )
+            )
+            assert membership is not None
+            assert membership.role == "admin"
 
         listing = client.get("/api/v1/settings/responsible-users", headers=headers)
         assert listing.status_code == 200

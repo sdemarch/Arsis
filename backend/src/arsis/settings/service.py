@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from arsis.audit.service import record_audit_event
 from arsis.auth.schemas import normalize_email
+from arsis.core.config import get_settings
 from arsis.core.database import transaction
 from arsis.core.errors import (
     ConflictError,
@@ -18,7 +19,13 @@ from arsis.core.errors import (
 )
 from arsis.core.security import hash_password
 from arsis.core.time import utc_now_iso
-from arsis.generated.models import ActivityType, AppSetting, User
+from arsis.generated.models import (
+    ActivityType,
+    AppSetting,
+    Association,
+    AssociationMembership,
+    User,
+)
 from arsis.settings.schemas import (
     GeneralSettingsResponse,
     GeneralSettingsUpdateRequest,
@@ -68,6 +75,24 @@ class SettingsService:
             )
             session.add(user)
             session.flush()
+            # Same membership the first responsible gets at bootstrap.
+            association_id = session.scalar(
+                select(Association.id).where(Association.slug == get_settings().association_slug)
+            )
+            if association_id is None:
+                raise ConflictError(
+                    "L'associazione non è ancora stata creata: eseguire arsis-provision",
+                    code="ASSOCIATION_NOT_PROVISIONED",
+                )
+            session.add(
+                AssociationMembership(
+                    association_id=association_id,
+                    user_id=user.id,
+                    role="admin",
+                    created_by=actor_id,
+                    updated_by=actor_id,
+                )
+            )
             record_audit_event(
                 session,
                 action="user.created",
