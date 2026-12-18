@@ -3,24 +3,18 @@ from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from arsis.auth.service import bootstrap_first_responsible
 from arsis.core.database import get_database_session
-from arsis.generated.models import AppSetting, Base, Family, Person, PersonRole, RoleType
+from arsis.generated.models import AppSetting, Family, Person, PersonRole
 from arsis.main import create_app
 from arsis.people.register import build_register, register_pdf
 
 
 @pytest.fixture
-def factory(tmp_path) -> Iterator[sessionmaker[Session]]:
-    engine = create_engine(
-        f"sqlite:///{(tmp_path / 'register.db').as_posix()}",
-        connect_args={"check_same_thread": False},
-    )
-    Base.metadata.create_all(engine)
-    factory = sessionmaker(bind=engine, expire_on_commit=False)
+def factory(database: sessionmaker[Session]) -> Iterator[sessionmaker[Session]]:
+    factory = database
     with factory() as session:
         bootstrap_first_responsible(
             session,
@@ -28,15 +22,7 @@ def factory(tmp_path) -> Iterator[sessionmaker[Session]]:
             display_name="Responsabile",
             password="correct horse battery staple",
         )
-        session.add(AppSetting(key="organization.name", value='"Filarmonica di prova"'))
-        session.add_all(
-            [
-                RoleType(code="member", name="Socio", plural_name="Soci", display_order=10),
-                RoleType(
-                    code="musician", name="Musicante", plural_name="Musicanti", display_order=20
-                ),
-            ]
-        )
+        session.merge(AppSetting(key="organization.name", value='"Filarmonica di prova"'))
         family = Family()
         session.add(family)
         session.flush()
@@ -90,7 +76,6 @@ def factory(tmp_path) -> Iterator[sessionmaker[Session]]:
         )
         session.commit()
     yield factory
-    engine.dispose()
 
 
 def test_register_lists_every_field_by_progressive_number(factory: sessionmaker[Session]) -> None:

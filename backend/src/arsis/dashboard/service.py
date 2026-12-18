@@ -6,6 +6,7 @@ from typing import Any
 from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.orm import Session
 
+from arsis.core.db_types import local_date, local_month
 from arsis.generated.models import (
     Activity,
     ActivityParticipant,
@@ -19,11 +20,6 @@ from arsis.generated.models import (
 )
 
 UPCOMING_ACTIVITIES = 5
-
-
-def _local_date(column: Any) -> ColumnElement[str]:
-    # Timestamps keep the local date in their first ten characters.
-    return func.substr(column, 1, 10)
 
 
 def _enrollment_open_on(day: str) -> ColumnElement[bool]:
@@ -99,7 +95,7 @@ class DashboardService:
         month_lessons = and_(
             Lesson.archived_at.is_(None),
             Lesson.status != "cancelled",
-            func.substr(Lesson.starts_at, 1, 7) == day[:7],
+            local_month(Lesson.starts_at) == day[:7],
         )
         present, recorded = session.execute(
             select(
@@ -148,7 +144,7 @@ class DashboardService:
             .where(
                 Activity.archived_at.is_(None),
                 Activity.status != "cancelled",
-                _local_date(Activity.starts_at) >= day,
+                local_date(Activity.starts_at) >= day,
             )
             .order_by(Activity.starts_at, Activity.id)
             .limit(UPCOMING_ACTIVITIES)
@@ -187,7 +183,7 @@ class DashboardService:
             select(Lesson, Course, Person, students, recorded)
             .join(Course, Course.id == Lesson.course_id)
             .join(Person, Person.id == Lesson.teacher_person_id)
-            .where(Lesson.archived_at.is_(None), _local_date(Lesson.starts_at) == day)
+            .where(Lesson.archived_at.is_(None), local_date(Lesson.starts_at) == day)
             .order_by(Lesson.starts_at, Lesson.id)
         ).all()
         return [

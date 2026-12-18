@@ -17,6 +17,7 @@ dependencies = [
   "pydantic-settings>=2.10,<3",
   "sqlalchemy>=2.0,<2.1",
   "uvicorn[standard]>=0.35,<1",
+  "psycopg[binary]>=3.2,<4",
 ]
 
 [project.optional-dependencies]
@@ -30,9 +31,7 @@ dev = [
 
 [project.scripts]
 arsis-bootstrap-admin = "arsis.auth.bootstrap:main"
-arsis-seed = "arsis.dev.seed:main"
-arsis-local = "arsis.local_runtime:main"
-arsis-migrate = "arsis.migrate:main"
+arsis-provision = "arsis.associations.provisioning:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/arsis"]

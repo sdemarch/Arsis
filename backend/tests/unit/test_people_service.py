@@ -1,11 +1,11 @@
 from collections.abc import Iterator
 
 import pytest
-from sqlalchemy import create_engine, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from arsis.core.errors import ConflictError, ResourceNotFoundError, StaleVersionError
-from arsis.generated.models import AuditEvent, Base, User
+from arsis.generated.models import AuditEvent, User
 from arsis.generated.schemas import (
     PersonCreateDTO,
     PersonRoleCreateDTO,
@@ -15,10 +15,8 @@ from arsis.people.service import PeopleService
 
 
 @pytest.fixture
-def session() -> Iterator[Session]:
-    engine = create_engine("sqlite:///:memory:")
-    Base.metadata.create_all(engine)
-    factory = sessionmaker(bind=engine, expire_on_commit=False)
+def session(database: sessionmaker[Session]) -> Iterator[Session]:
+    factory = database
     with factory() as database_session:
         actor = User(
             email="responsabile@example.it",
@@ -28,7 +26,6 @@ def session() -> Iterator[Session]:
         database_session.add(actor)
         database_session.commit()
         yield database_session
-    engine.dispose()
 
 
 def test_people_lifecycle_search_and_audit(session: Session) -> None:

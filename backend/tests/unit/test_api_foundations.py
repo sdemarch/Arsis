@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import Column, Integer, MetaData, String, Table, create_engine, insert, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from arsis.audit.service import record_audit_event
 from arsis.core.api_models import (
@@ -140,15 +140,15 @@ def test_service_transaction_commits_or_rolls_back_as_a_unit() -> None:
         assert session.execute(select(table.c.id)).scalars().all() == ["committed"]
 
 
-def test_audit_event_is_added_to_the_callers_transaction() -> None:
-    engine = create_engine("sqlite:///:memory:")
-    AuditEvent.__table__.create(engine)
-    with Session(engine) as session, session.begin():
+def test_audit_event_is_added_to_the_callers_transaction(
+    database: sessionmaker[Session],
+) -> None:
+    with database() as session, session.begin():
         event = record_audit_event(
             session,
             action="person.updated",
             entity_type="person",
-            entity_id="person-1",
+            entity_id=1,
             details={"fields": ["email"]},
             request_id="request-audit",
         )
