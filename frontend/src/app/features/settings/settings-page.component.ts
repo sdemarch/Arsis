@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
+import { apiErrorMessage } from '../../core/api/api-error';
 import { AuthService } from '../../core/auth/auth.service';
 import { DatabaseStatusService } from '../../core/health/database-status.service';
 import { PageHeaderComponent } from '../../shared/ui/page-header.component';
@@ -27,32 +28,32 @@ import { GeneralSettings, ResponsibleUser, SettingsService } from './settings.se
     <form class="config-section card" (ngSubmit)="save()">
       <header><div><p class="eyebrow">Organizzazione</p><h2>Identità dell’applicazione</h2><p class="section-description">Questo nome viene mostrato nel piè di pagina dell’interfaccia.</p></div></header>
       <label><span>Nome organizzazione</span><input name="organizationName" [(ngModel)]="organizationName" required maxlength="200" /></label>
-      <footer><button class="button button--primary" type="submit" [disabled]="saving() || !loaded">{{ saving() ? 'Salvataggio…' : 'Salva configurazioni' }}</button><span class="feedback" [class.feedback--error]="errorMessage">{{ errorMessage || successMessage }}</span></footer>
+      <footer><button class="button button--primary" type="submit" [disabled]="saving() || !loaded()">{{ saving() ? 'Salvataggio…' : 'Salva configurazioni' }}</button><span class="feedback" [class.feedback--error]="errorMessage()">{{ errorMessage() || successMessage() }}</span></footer>
     </form>
     <section class="config-section card">
       <header><div><p class="eyebrow">Accessi</p><h2>Utenti responsabili</h2><p class="section-description">Possono accedere e gestire l’intera applicazione.</p></div></header>
       <div class="user-list">
-        @for (user of responsibleUsers; track user.id) {
-          <div class="user-row"><div><strong>{{ user.display_name }}</strong><small>{{ user.email }}</small></div><span class="status-badge" [class.status-badge--success]="user.is_active">{{ user.is_active ? 'Attivo' : 'Disattivo' }}</span><button class="button button--secondary" type="button" (click)="toggleUser(user)" [disabled]="user.id === currentUserId">{{ user.is_active ? 'Disattiva' : 'Riattiva' }}</button></div>
+        @for (user of responsibleUsers(); track user.id) {
+          <div class="user-row"><div><strong>{{ user.display_name }}</strong><small>{{ user.email }}</small></div><span class="status-badge" [class.status-badge--success]="user.is_active">{{ user.is_active ? 'Attivo' : 'Disattivo' }}</span><button class="button button--secondary" type="button" (click)="toggleUser(user)" [disabled]="user.id === currentUserId()">{{ user.is_active ? 'Disattiva' : 'Riattiva' }}</button></div>
         }
       </div>
       <form class="new-user" (ngSubmit)="addUser()">
         <label><span>Nome</span><input name="responsibleName" [(ngModel)]="newUserName" required maxlength="200" /></label>
         <label><span>Email</span><input name="responsibleEmail" [(ngModel)]="newUserEmail" required type="email" maxlength="320" /></label>
         <label><span>Password iniziale</span><input name="responsiblePassword" [(ngModel)]="newUserPassword" required type="password" minlength="12" maxlength="256" /></label>
-        <button class="button button--secondary" type="submit" [disabled]="savingUser">Aggiungi responsabile</button>
+        <button class="button button--secondary" type="submit" [disabled]="savingUser()">Aggiungi responsabile</button>
       </form>
-      @if (userErrorMessage) { <p class="feedback feedback--error">{{ userErrorMessage }}</p> }
+      @if (userErrorMessage()) { <p class="feedback feedback--error">{{ userErrorMessage() }}</p> }
     </section>
     <form class="config-section card" (ngSubmit)="save()">
       <header><div><p class="eyebrow">Archivio</p><h2>Collegamento Google Drive</h2><p class="section-description">Cartella principale usata per l’archivio documentale.</p></div></header>
       <label><span>URL cartella principale</span><input name="archiveUrl" [(ngModel)]="archiveGoogleDriveUrl" maxlength="2000" placeholder="https://drive.google.com/..." /></label>
-      <footer><button class="button button--primary" type="submit" [disabled]="saving() || !loaded">{{ saving() ? 'Salvataggio…' : 'Salva configurazioni' }}</button><span class="feedback" [class.feedback--error]="errorMessage">{{ errorMessage || successMessage }}</span></footer>
+      <footer><button class="button button--primary" type="submit" [disabled]="saving() || !loaded()">{{ saving() ? 'Salvataggio…' : 'Salva configurazioni' }}</button><span class="feedback" [class.feedback--error]="errorMessage()">{{ errorMessage() || successMessage() }}</span></footer>
     </form>
     <form class="config-section card" (ngSubmit)="save()">
       <header><div><p class="eyebrow">Interfaccia</p><h2>Tema predefinito</h2><p class="section-description">Preferenza salvata per la futura selezione del tema dell’applicazione.</p></div></header>
       <label><span>Tema</span><select name="defaultTheme" [(ngModel)]="defaultTheme"><option value="light">Chiaro</option><option value="dark">Scuro</option></select></label>
-      <footer><button class="button button--primary" type="submit" [disabled]="saving() || !loaded">{{ saving() ? 'Salvataggio…' : 'Salva configurazioni' }}</button><span class="feedback" [class.feedback--error]="errorMessage">{{ errorMessage || successMessage }}</span></footer>
+      <footer><button class="button button--primary" type="submit" [disabled]="saving() || !loaded()">{{ saving() ? 'Salvataggio…' : 'Salva configurazioni' }}</button><span class="feedback" [class.feedback--error]="errorMessage()">{{ errorMessage() || successMessage() }}</span></footer>
     </form>
   `,
   styles: `
@@ -77,80 +78,99 @@ export class SettingsPageComponent implements OnInit {
   private readonly settings = inject(SettingsService);
   private readonly auth = inject(AuthService);
   protected readonly database = inject(DatabaseStatusService);
-  protected organizationName = '';
-  protected archiveGoogleDriveUrl = '';
-  protected defaultTheme: GeneralSettings['default_theme'] = 'light';
-  protected loaded = false;
+  // Zoneless + OnPush: everything the template reads is a signal, or values that
+  // arrive from HTTP callbacks are never rendered.
+  protected readonly organizationName = signal('');
+  protected readonly archiveGoogleDriveUrl = signal('');
+  protected readonly defaultTheme = signal<GeneralSettings['default_theme']>('light');
+  protected readonly loaded = signal(false);
   protected readonly saving = signal(false);
-  protected successMessage = '';
-  protected errorMessage = '';
-  protected responsibleUsers: ResponsibleUser[] = [];
-  protected currentUserId: number | null = null;
-  protected newUserName = '';
-  protected newUserEmail = '';
-  protected newUserPassword = '';
-  protected savingUser = false;
-  protected userErrorMessage = '';
+  protected readonly successMessage = signal('');
+  protected readonly errorMessage = signal('');
+  protected readonly responsibleUsers = signal<ResponsibleUser[]>([]);
+  protected readonly currentUserId = computed(() => this.auth.user()?.id ?? null);
+  protected readonly newUserName = signal('');
+  protected readonly newUserEmail = signal('');
+  protected readonly newUserPassword = signal('');
+  protected readonly savingUser = signal(false);
+  protected readonly userErrorMessage = signal('');
 
   ngOnInit(): void {
     this.settings.loadGeneral().subscribe({
       next: (settings) => this.setForm(settings),
-      error: () => this.errorMessage = 'Impossibile caricare le configurazioni.',
+      error: (err: unknown) => this.errorMessage.set(apiErrorMessage(err, 'Impossibile caricare le configurazioni.')),
     });
     this.loadUsers();
   }
 
   protected save(): void {
     const current = this.settings.general();
-    if (!current || !this.organizationName.trim()) return;
+    if (!current || !this.organizationName().trim()) return;
     this.saving.set(true);
-    this.successMessage = '';
-    this.errorMessage = '';
+    this.successMessage.set('');
+    this.errorMessage.set('');
     this.settings.saveGeneral({
       ...current,
-      organization_name: this.organizationName.trim(),
-      archive_google_drive_url: this.archiveGoogleDriveUrl.trim(),
-      default_theme: this.defaultTheme,
+      organization_name: this.organizationName().trim(),
+      archive_google_drive_url: this.archiveGoogleDriveUrl().trim(),
+      default_theme: this.defaultTheme(),
     }).subscribe({
-      next: (settings) => { this.setForm(settings); this.saving.set(false); this.successMessage = 'Configurazioni salvate.'; },
-      error: () => { this.saving.set(false); this.errorMessage = 'Salvataggio non riuscito: ricarica la pagina e riprova.'; },
+      next: (settings) => { this.setForm(settings); this.saving.set(false); this.successMessage.set('Configurazioni salvate.'); },
+      error: (err: unknown) => {
+        this.saving.set(false);
+        this.errorMessage.set(apiErrorMessage(err, 'Salvataggio non riuscito: ricarica la pagina e riprova.'));
+      },
     });
   }
 
   private setForm(settings: GeneralSettings): void {
-    this.organizationName = settings.organization_name;
-    this.archiveGoogleDriveUrl = settings.archive_google_drive_url;
-    this.defaultTheme = settings.default_theme;
-    this.loaded = true;
+    this.organizationName.set(settings.organization_name);
+    this.archiveGoogleDriveUrl.set(settings.archive_google_drive_url);
+    this.defaultTheme.set(settings.default_theme);
+    this.loaded.set(true);
   }
 
   protected addUser(): void {
-    if (!this.newUserName.trim() || !this.newUserEmail.trim() || this.newUserPassword.length < 12) return;
-    this.savingUser = true;
-    this.userErrorMessage = '';
-    this.settings.addResponsibleUser({
-      display_name: this.newUserName.trim(), email: this.newUserEmail.trim(), password: this.newUserPassword,
-    }).subscribe({
-      next: () => { this.newUserName = ''; this.newUserEmail = ''; this.newUserPassword = ''; this.savingUser = false; this.loadUsers(); },
-      error: () => { this.savingUser = false; this.userErrorMessage = 'Impossibile aggiungere il responsabile.'; },
+    const name = this.newUserName().trim();
+    const email = this.newUserEmail().trim();
+    const password = this.newUserPassword();
+    this.userErrorMessage.set('');
+    if (!name || !email) {
+      this.userErrorMessage.set('Inserisci nome ed email del responsabile.');
+      return;
+    }
+    if (password.length < 12) {
+      this.userErrorMessage.set('La password iniziale deve contenere almeno 12 caratteri.');
+      return;
+    }
+    this.savingUser.set(true);
+    this.settings.addResponsibleUser({ display_name: name, email, password }).subscribe({
+      next: () => {
+        this.newUserName.set('');
+        this.newUserEmail.set('');
+        this.newUserPassword.set('');
+        this.savingUser.set(false);
+        this.loadUsers();
+      },
+      error: (err: unknown) => {
+        this.savingUser.set(false);
+        this.userErrorMessage.set(apiErrorMessage(err, 'Impossibile aggiungere il responsabile.'));
+      },
     });
   }
 
   protected toggleUser(user: ResponsibleUser): void {
-    this.userErrorMessage = '';
+    this.userErrorMessage.set('');
     this.settings.updateResponsibleUser(user.id, { is_active: !user.is_active, version: user.version }).subscribe({
       next: () => this.loadUsers(),
-      error: () => this.userErrorMessage = 'Non è stato possibile aggiornare il responsabile.',
+      error: (err: unknown) => this.userErrorMessage.set(apiErrorMessage(err, 'Non è stato possibile aggiornare il responsabile.')),
     });
   }
 
   private loadUsers(): void {
     this.settings.responsibleUsers().subscribe({
-      next: (users) => {
-        this.responsibleUsers = users;
-        this.currentUserId = this.auth.user()?.id ?? null;
-      },
-      error: () => this.userErrorMessage = 'Impossibile caricare i responsabili.',
+      next: (users) => this.responsibleUsers.set(users),
+      error: (err: unknown) => this.userErrorMessage.set(apiErrorMessage(err, 'Impossibile caricare i responsabili.')),
     });
   }
 }
