@@ -3,16 +3,22 @@
   "framework": "angular",
   "buildCommand": "npm run build",
   "outputDirectory": "dist/arsis/browser",
-  "ignoreCommand": "[ \"$VERCEL_GIT_COMMIT_REF\" != \"master\" ] && [ \"$VERCEL_GIT_COMMIT_REF\" != \"staging\" ]",
+  "ignoreCommand": "[ \"$VERCEL_GIT_COMMIT_REF\" != \"master\" ] && [ \"$VERCEL_GIT_COMMIT_REF\" != \"dev\" ]",
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://arsis-production.up.railway.app/api/:path*" },
-    { "source": "/health/:path*", "destination": "https://arsis-production.up.railway.app/health/:path*" },
-    { "source": "/((?!api/|health/).*)", "destination": "/index.html" }
+    {
+      "source": "/((?!api/|health/).*)",
+      "destination": "/index.html"
+    }
   ],
   "headers": [
     {
       "source": "/index.html",
-      "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
     }
   ]
 }
