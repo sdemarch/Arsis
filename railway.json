@@ -9,10 +9,13 @@
       "railway.json",
       "backend/pyproject.toml",
       "backend/src/**",
-      "database/changelog/**"
+      "database/changelog-pg/**",
+      "scripts/liquibase_pg.py",
+      "scripts/release.sh"
     ]
   },
   "deploy": {
+    "preDeployCommand": "sh scripts/release.sh",
     "healthcheckPath": "/health/ready",
     "healthcheckTimeout": 120,
     "restartPolicyType": "ON_FAILURE",

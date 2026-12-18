@@ -2,9 +2,9 @@
 
 ## PostgreSQL (webapp multi-tenant)
 
-Lo schema PostgreSQL vive in `changelog-pg/` ed è descritto in
-[Piano database multi-tenant](../docs/PIANO_DB_MULTITENANT.md). Il changelog SQLite
-più sotto è congelato.
+Lo schema PostgreSQL vive in `changelog-pg/` (changeset 0001–0003) ed è descritto
+in [Piano database multi-tenant](../docs/PIANO_DB_MULTITENANT.md). È l'unico
+changelog: il vecchio schema SQLite è stato rimosso.
 
 Profili di connessione (non versionati, modello in `.env.example`): `.env.local`
 per PostgreSQL locale (predefinito), `.env.neon-dev` per il branch Neon `dev`,
@@ -25,40 +25,29 @@ py -3.14 .\scripts\liquibase_pg.py update --url-var TEST_MIGRATION_DATABASE_URL
 `liquibase_pg.py` passa URL e credenziali del profilo a Liquibase tramite variabili
 d'ambiente: nessuna password in file di proprietà o nella cronologia dei comandi.
 
-## SQLite (applicazione desktop attuale)
-
-Il database applicativo è SQLite e lo schema è gestito esclusivamente tramite
-Liquibase. I changelog presenti in `database/changelog/` sono la fonte ufficiale
-della struttura dati.
-
-I modelli SQLAlchemy e i DTO Pydantic non devono essere mantenuti manualmente:
-vengono generati dal database dopo l'applicazione delle migrazioni.
-
 ## Aggiornare lo schema
 
-1. Creare un nuovo changeset Liquibase in
-   `database/changelog/changes/`.
-2. Registrarlo in `database/changelog/db.changelog-master.yaml`.
-3. Dalla radice del progetto eseguire:
+1. Creare un nuovo changeset in `changelog-pg/changes/NNNN-descrizione.sql`
+   (`--liquibase formatted sql`, `--changeset arsis:NNNN-...`) e registrarlo in
+   `changelog-pg/db.changelog-master.yaml`. I changeset già applicati non si
+   modificano; ogni tabella del tenant ha `association_id`, FK composte e RLS.
+2. Applicarlo e rigenerare il codice backend:
 
    ```powershell
-   .\scripts\init-db.ps1
+   py -3.14 .\scripts\liquibase_pg.py update
+   py -3.14 .\scripts\liquibase_pg.py update --url-var TEST_MIGRATION_DATABASE_URL
+   py -3.14 .\scripts\generate_backend_schema.py
    ```
 
-Il comando:
-
-1. crea `data/arsis.db` quando non esiste;
-2. installa localmente il driver JDBC SQLite quando manca;
-3. esegue `liquibase update`;
-4. rigenera i modelli SQLAlchemy;
-5. rigenera i DTO Pydantic.
-
-L'esecuzione è idempotente: Liquibase applica soltanto i changeset non ancora
-registrati.
+L'esecuzione di Liquibase è idempotente: applica soltanto i changeset non ancora
+registrati. In staging e produzione il changelog lo applica il rilascio Railway
+(`scripts/release.sh`), mai a mano dalla console Neon.
 
 ## Codice backend generato
 
-I file prodotti sono:
+I file prodotti da `scripts/generate_backend_schema.py`, che legge lo schema
+PostgreSQL con la reflection SQLAlchemy (connessione `MIGRATION_DATABASE_URL` o
+`--url`), sono:
 
 - `backend/src/arsis/generated/models.py`: modelli SQLAlchemy;
 - `backend/src/arsis/generated/schemas.py`: DTO Pydantic di creazione,
@@ -71,45 +60,17 @@ Le modifiche manuali verrebbero sovrascritte alla generazione successiva.
 Liquibase rimane l'unico proprietario dello schema: non utilizzare
 `Base.metadata.create_all()`.
 
-I modelli generati comprendono colonne e chiavi esterne rilevabili da SQLite.
-Relazioni ORM, comportamenti applicativi e regole di dominio non deducibili dal
-database devono essere definiti in moduli separati.
+Date, orari e JSON restano stringhe nei modelli grazie agli adattatori di
+`backend/src/arsis/core/db_types.py`; `association_id` è escluso dalla chiave
+primaria ORM e dai DTO di creazione e aggiornamento (lo imposta il default del
+database, `arsis_current_association()`). Relazioni ORM, comportamenti applicativi e
+regole di dominio non deducibili dal database vanno definiti in moduli separati.
 
 I DTO generati rappresentano il livello di persistenza. I DTO pubblici delle API
 possono comporli o estenderli, ma devono definire separatamente autorizzazioni,
 campi esposti e validazioni di dominio.
 
-## Generazione manuale
-
-Per rigenerare il codice senza eseguire Liquibase:
-
-```powershell
-py -3.14 .\scripts\generate_backend_schema.py
-```
-
-Per usare un database differente:
-
-```powershell
-py -3.14 .\scripts\generate_backend_schema.py --database C:\ProgramData\Arsis\data\arsis.db
-```
-
-Per aggiornare il database senza rigenerare il codice:
-
-```powershell
-.\scripts\init-db.ps1 -SkipCodeGeneration
-```
-
-Questa opzione è destinata soltanto a casi operativi particolari e non al normale
-flusso di sviluppo.
-
 ## Controlli
-
-Verificare che changelog e database siano validi:
-
-```powershell
-.\scripts\init-db.ps1 -ValidateOnly
-py -3.14 .\database\tests\verify_schema.py .\data\arsis.db
-```
 
 Verificare che modelli e DTO versionati siano aggiornati:
 
@@ -118,14 +79,14 @@ py -3.14 .\scripts\generate_backend_schema.py --check
 ```
 
 Il comando termina con un codice di errore se almeno un file generato non
-corrisponde allo schema corrente, quindi può essere utilizzato anche in CI.
+corrisponde allo schema corrente; la CI lo esegue su un database creato da zero.
 
 ## Flusso da versionare
 
 Ogni modifica strutturale deve essere committata includendo insieme:
 
-1. il nuovo changeset Liquibase;
-2. l'aggiornamento del changelog master;
-3. i modelli SQLAlchemy rigenerati;
-4. i DTO Pydantic rigenerati;
-5. gli eventuali test interessati.
+1. il nuovo changeset Liquibase e l'aggiornamento del changelog master;
+2. i modelli SQLAlchemy e i DTO Pydantic rigenerati;
+3. gli eventuali valori predefiniti del provisioning
+   (`backend/src/arsis/associations/defaults.py`);
+4. gli eventuali test interessati.
