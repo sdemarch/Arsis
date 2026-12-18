@@ -1,20 +1,23 @@
 # Arsis — TODO
 
-_Aggiornato: 8 novembre 2026_
+_Aggiornato: 18 dicembre 2026_
 
 Lavori aperti, in ordine di priorità. Spuntare o rimuovere le voci quando sono
 completate e aggiornare [Stato](STATO.md). Le idee di prodotto non ancora
 pianificate sono in `NEXT_FEATURES.md`.
 
-## 1. Primo rilascio
+## 1. Webapp multi-tenant
 
-- [ ] **Test end-to-end** (Playwright) sul runtime locale per i flussi di
+Passi 5–7 del [Piano database multi-tenant](PIANO_DB_MULTITENANT.md#ordine-di-lavoro):
+
+- [ ] **Seed a due associazioni** con dati sovrapposti e **contatori per
+  associazione** (numero progressivo dei soci).
+- [ ] **Identità**: membership, scelta e cambio associazione, `association_id` nel
+  token e nella sessione di refresh, super-admin.
+- [ ] **Suite di isolamento** tra associazioni e verifica dello schema PostgreSQL in CI.
+- [ ] **Test end-to-end** (Playwright) sullo staging per i flussi di
   [Architettura §10](ARCHITETTURA.md#10-test-e-ci). Oggi le schermate sono
   verificate solo dalla build.
-- [ ] **Installer e collaudo su PC pulito.** Installare Inno Setup 6, generare
-  l'installer e completare la checklist di [Rilascio](operations/rilascio.md):
-  installazione nuova, aggiornamento con backup, export/import di un salvataggio,
-  secondo avvio, porta occupata, disinstallazione.
 
 ## 2. Requisiti MVP non ancora implementati
 
@@ -34,17 +37,17 @@ né interfaccia:
   l'archiviazione non si annulla dall'interfaccia.
 - [ ] **Scheda persona completa** (§8.3): corsi frequentati o tenuti e storico
   presenze alle lezioni, accanto allo storico attività già presente.
-- [ ] **Foto della persona** (§8.3): da salvare in `attachments/`, con limiti di
-  formato e dimensione; incluse automaticamente nei salvataggi.
+- [ ] **Foto della persona** (§8.3): con limiti di formato e dimensione, su uno
+  storage adatto alla webapp, non il file system del container.
 
 ## 3. Qualità e manutenzione
 
 - [ ] **Shell responsive.** Topbar e sidebar fissa da 240 px non hanno breakpoint
   comuni; su schermi stretti possono comprimersi o andare in overflow.
 - [ ] **Test del frontend.** Partire da autenticazione, interceptor HTTP e moduli
-  con logica (prima nota, registro presenze, salvataggi).
-- [ ] **Lockfile delle dipendenze.** `uv.lock` è escluso da git: CI ed exe
-  installano le versioni più recenti ammesse. Versionarlo o fissare le versioni.
+  con logica (prima nota, registro presenze).
+- [ ] **Lockfile delle dipendenze.** `uv.lock` è escluso da git: CI e immagine
+  Docker installano le versioni più recenti ammesse. Versionarlo o fissare le versioni.
 - [ ] **SQLAlchemy 2.1.** La dipendenza è limitata a `<2.1`: la 2.1 cambia la
   tipizzazione dei risultati e mypy segnala errori in otto moduli.
 - [ ] **Stile del codice.** Ruff `format` non è uniforme (circa 26 file):
@@ -56,9 +59,6 @@ né interfaccia:
 
 - [ ] **Elenco attività oltre 100 voci**: la lista ne carica al massimo 100 (il
   calendario no); aggiungere paginazione o filtro per anno lato server.
-- [ ] **Firma dell'installer**: senza certificato Windows mostra SmartScreen.
-- [ ] **Revoca dei token dopo un import** persistente: oggi vive in memoria
-  (vedi [Salvataggi](operations/salvataggi.md)).
 - [ ] **Selettore del tema** per utente e persistenza della preferenza (§16.2).
 
 ## 5. Decisioni di prodotto aperte
@@ -74,5 +74,6 @@ né interfaccia:
 
 ## Ambiente di sviluppo
 
-- `JAVA_HOME` deve puntare a Java 17+, altrimenti `init-db.ps1` si ferma.
+- Liquibase 5 richiede Java 17+: impostare `ARSIS_JAVA_HOME` (o `JAVA_HOME`) per
+  `scripts/liquibase_pg.py`.
 - Dopo modifiche a `pyproject.toml` reinstallare il backend (`pip install -e ".[dev]"`).
